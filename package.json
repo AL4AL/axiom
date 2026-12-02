@@ -1,0 +1,58 @@
+{
+  "name": "axiom",
+  "displayName": "Axiom",
+  "description": "Native AI coding agent — built from first principles, zero dependencies",
+  "version": "0.0.1",
+  "publisher": "sajjad",
+  "engines": { "vscode": "^1.80.0" },
+  "main": "./apps/vscode/src/extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "commands": [
+      { "command": "axiom.helloWorld", "title": "Axiom: Hello World" },
+      { "command": "axiom.newTask", "title": "Axiom: New Task" },
+      { "command": "axiom.openSettings", "title": "Axiom: Open Settings" },
+      { "command": "axiom.testSound", "title": "Axiom: Test Sound" },
+      { "command": "axiom.openSettingsUi", "title": "Axiom: Open Sound Settings" }
+    ],
+    "configuration": {
+      "title": "Axiom",
+      "properties": {
+        "axiom.sounds": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean", "default": true, "description": "Master switch for all sounds. False silences everything." },
+            "onComplete": { "type": "boolean", "default": true, "description": "Play when agent finishes and goes idle (task done)." },
+            "onNeedsYou": { "type": "boolean", "default": true, "description": "Play when agent is blocked waiting for you (approval, ask_user, plan_exit)." },
+            "onError": { "type": "boolean", "default": true, "description": "Play when agent parks/interrupts (stuck, terminal failure, tool crash) and needs attention." },
+            "onBatchComplete": { "type": "boolean", "default": true, "description": "Play when an OpenRouter batch finishes and results are ready." },
+            "cooldownMs": { "type": ["integer", "null"], "default": 1000, "minimum": 0, "maximum": 30000, "description": "Min ms between two sounds. Null=no cooldown. Prevents approval+complete double-chime." },
+            "volume": { "type": ["integer", "null"], "default": 50, "minimum": 0, "maximum": 100, "description": "0-100. Null=system default. Applied only where the player supports it (macOS afplay)." }
+          }
+        }
+      }
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AL4AL/axiom"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@biomejs/biome": "^1.9.4",
+    "typescript": "^5.6.0",
+    "@types/vscode": "^1.80.0",
+    "@types/node": "^20.0.0"
+  },
+  "dependencies": {},
+  "scripts": {
+    "vscode:prepublish": "echo 'No build step required for native JS extension'",
+    "test": "node --test test/*.test.js",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run lint && npm run typecheck && node scripts/check.js",
+    "package": "npx @vscode/vsce package",
+    "publish": "npx @vscode/vsce publish"
+  }
+}
