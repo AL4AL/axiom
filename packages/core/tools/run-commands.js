@@ -22,17 +22,18 @@ const READ_ONLY = new Set([
 
 /**
  * @param {{command: string, timeoutMs?: number}} input
- * @param {{mode?: string, spawnFn?: Function}} [context]
- * @returns {{ok: boolean, error?: string, result?: string, isWrite?: boolean}}
+ * @param {{mode?: string, spawnFn?: Function, cwd?: string, enableRtk?: boolean}} [context]
+ * @returns {Promise<{ok: boolean, error?: string, result?: string, isWrite?: boolean}>}
  */
-function execute(input, context) {
+async function execute(input, context) {
   const command = input?.command;
   if (!command) return { ok: false, error: 'command is required' };
   const protection = checkPlanProtection(command, context?.mode);
   if (!protection.ok) return protection;
   const classification = classifyCommand(command);
   if (classification === 'blocked') return { ok: false, error: 'blocked command' };
-  return runCommand(command, input.timeoutMs ?? 30000, context);
+  const isWrite = classification === 'write';
+  return runCommand(command, input.timeoutMs ?? 30000, context ?? {}, isWrite);
 }
 
 /**
@@ -92,26 +93,79 @@ function checkPlanProtection(command, mode) {
 /**
  * @param {string} command
  * @param {number} timeoutMs
- * @param {{spawnFn?: Function}} [context]
- * @returns {{ok: boolean, error?: string, result?: string}}
+ * @param {{spawnFn?: Function, cwd?: string, enableRtk?: boolean}} context
+ * @param {boolean} isWrite
+ * @returns {Promise<{ok: boolean, error?: string, result?: string, isWrite?: boolean}>}
  */
-function runCommand(command, timeoutMs, context) {
-  const spawnFn = context?.spawnFn ?? spawn;
-  return runWithTimeout(command, timeoutMs, spawnFn);
+async function runCommand(command, timeoutMs, context, isWrite) {
+  const spawnFn = context.spawnFn ?? spawn;
+  const cwd = context.cwd ?? process.cwd();
+  const rtkPrefix = context.enableRtk ? 'rtk ' : '';
+  return runWithTimeout(`${rtkPrefix}${command}`, timeoutMs, spawnFn, cwd, isWrite);
 }
 
 /**
+ * Runs a shell one-shot with timeout, capturing stdout/stderr.
+ * Result caps: 8000 head + 2000 tail chars per plan per-tool caps.
  * @param {string} command
  * @param {number} timeoutMs
- * @param {Function} _spawnFn
- * @returns {{ok: boolean, error?: string, result?: string}}
+ * @param {Function} spawnFn
+ * @param {string} cwd
+ * @param {boolean} isWrite
+ * @returns {Promise<{ok: boolean, error?: string, result?: string, isWrite?: boolean}>}
  */
-function runWithTimeout(command, timeoutMs, _spawnFn) {
-  return {
-    ok: false,
-    error: `timeout:${timeoutMs}`,
-    result: `would run: ${command}`,
-  };
+function runWithTimeout(command, timeoutMs, spawnFn, cwd, isWrite) {
+  return new Promise((resolve) => {
+    const child = spawnFn('sh', ['-c', command], { cwd });
+    /** @type {string[]} */
+    const parts = [];
+    child.stdout?.on(
+      'data',
+      /** @param {Buffer|string} chunk */ (chunk) => parts.push(String(chunk))
+    );
+    child.stderr?.on(
+      'data',
+      /** @param {Buffer|string} chunk */ (chunk) => parts.push(String(chunk))
+    );
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      resolve({
+        ok: false,
+        error: `timeout:${timeoutMs}`,
+        isWrite,
+        result: capOutput(parts.join('')),
+      });
+    }, timeoutMs);
+    child.on(
+      'error',
+      /** @param {Error} err */ (err) => {
+        clearTimeout(timer);
+        resolve({ ok: false, error: err.message, isWrite });
+      }
+    );
+    child.on(
+      'close',
+      /** @param {number|null} code */ (code) => {
+        clearTimeout(timer);
+        resolve({
+          ok: code === 0,
+          error: code === 0 ? undefined : `exit:${code}`,
+          isWrite,
+          result: capOutput(parts.join('')),
+        });
+      }
+    );
+  });
+}
+
+/**
+ * Applies 8000 head + 2000 tail caps with truncation marker.
+ * @param {string} text
+ * @returns {string}
+ */
+function capOutput(text) {
+  if (text.length <= 10000) return text;
+  return `${text.slice(0, 8000)}\n...[truncated]\n${text.slice(-2000)}`;
 }
 
 module.exports = { baseCommand, checkPlanProtection, classifyCommand, execute, hasWriteOperators };
