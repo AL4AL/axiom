@@ -51,10 +51,12 @@ function mergedParams(overrides) {
  * @returns {string}
  */
 function buildSvg(p, size, cells, dark) {
-  const fg = p.stroke;
-  const bg = p.background;
+  const small = size <= 24;
+  const fg = small ? 'currentColor' : p.stroke;
   const elements = cells.map((c) => cellSvg(c, fg, p.strokeWidth)).join('\n');
-  const frame = `<rect width="16" height="16" rx="${p.cornerRadius}" fill="${dark ? bg : '#FFFFFF'}" stroke="${dark ? p.accent : '#CCCCCC'}" stroke-width="${p.strokeWidth * 0.5}"/>`;
+  const frame = small
+    ? ''
+    : `<rect width="16" height="16" rx="${p.cornerRadius}" fill="${dark ? p.background : '#FFFFFF'}" stroke="${dark ? p.accent : '#CCCCCC'}" stroke-width="${p.strokeWidth * 0.5}"/>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 16 16">${frame}${elements}</svg>`;
 }
 

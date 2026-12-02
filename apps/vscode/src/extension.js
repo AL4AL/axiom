@@ -100,6 +100,21 @@ function createLogChannel() {
 }
 
 /**
+ * Handles chat view actions posted from the webview top bar.
+ * @param {string} type - Action type (newTask/openSettings/showLogs).
+ * @param {{show: Function}} log - Logger facade.
+ * @returns {Promise<void>} Completion.
+ */
+async function handleChatAction(type, log) {
+  if (type === 'newTask') {
+    await vscode.commands.executeCommand('workbench.view.extension.axiom');
+    await vscode.commands.executeCommand('axiom.newTask');
+  }
+  if (type === 'openSettings') await vscode.commands.executeCommand('axiom.openSettings');
+  if (type === 'showLogs') log.show();
+}
+
+/**
  * Activates the extension: registers commands and wires the engine to VS Code APIs.
  * @param {vscode.ExtensionContext} context
  * @returns {void}
@@ -108,11 +123,13 @@ function activate(context) {
   const log = createLogChannel();
   context.subscriptions.push(vscode.commands.registerCommand('axiom.showLogs', () => log.show()));
   sweepSessionLog(context);
-  const webviewProvider = require('./webview-provider').createWebviewProvider({});
+  const chatProvider = require('./webview-provider').createWebviewProvider({
+    onAction: (/** @type {string} */ type) => handleChatAction(type, log),
+  });
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(
       'axiom.chat',
-      /** @type {vscode.WebviewViewProvider} */ (/** @type {unknown} */ (webviewProvider))
+      /** @type {vscode.WebviewViewProvider} */ (/** @type {unknown} */ (chatProvider))
     )
   );
   const testSound = vscode.commands.registerCommand('axiom.testSound', () => {
@@ -147,6 +164,7 @@ function deactivate() {}
 module.exports = {
   activate,
   createLogChannel,
+  handleChatAction,
   deactivate,
   readSoundsConfig,
   sweepSessionLog,

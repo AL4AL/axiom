@@ -68,14 +68,28 @@ function buildDiffHtml(hunks, nonce) {
   /** @type {string[]} */
   const blocks = [];
   for (const hunk of hunks ?? []) {
-    const body = hunk.lines.map((l) => `<pre>${escapeHtml(l)}</pre>`).join('');
+    const body = hunk.lines
+      .map((l) => {
+        const cls = l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : '';
+        return `<pre class="${cls}">${escapeHtml(l)}</pre>`;
+      })
+      .join('');
     blocks.push(
-      `<section data-file="${escapeHtml(hunk.file)}"><h3>${escapeHtml(hunk.marker)}</h3>${body}</section>`
+      `<section data-file="${escapeHtml(hunk.file)}" class="hunk"><h3>${escapeHtml(hunk.marker)}</h3>${body}</section>`
     );
   }
+  const css = [
+    'body{margin:0;padding:14px;font-family:var(--vscode-font-family);font-size:var(--vscode-font-size);color:var(--vscode-foreground)}',
+    '.hunk{border:1px solid var(--vscode-widget-border);border-radius:6px;margin-bottom:10px;overflow:auto}',
+    '.hunk h3{margin:0;padding:8px 10px;font-size:12px;background:var(--vscode-sideBar-background,var(--vscode-editor-background));border-bottom:1px solid var(--vscode-widget-border)}',
+    'pre{margin:0;padding:2px 10px;font-family:var(--vscode-editor-font-family);font-size:12px;white-space:pre-wrap}',
+    'pre.add{background:var(--vscode-diffEditor-insertedTextBackground,rgba(0,255,0,.08))}',
+    'pre.del{background:var(--vscode-diffEditor-removedTextBackground,rgba(255,0,0,.08))}',
+  ].join('\n');
   const lines = [
     '<html><head>',
     `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${n}'; style-src 'nonce-${n}';">`,
+    `<style nonce="${n}">${css}</style>`,
     '</head><body>',
     `<main>${blocks.join('') || '<p>No hunks</p>'}</main>`,
     '</body></html>',

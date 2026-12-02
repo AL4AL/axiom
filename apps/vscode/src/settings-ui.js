@@ -9,6 +9,26 @@ const core = require('../../../packages/core');
  * injects plain {providers:{apiKey}} into the gateway at startup.
  */
 
+const FORM_CSS = [
+  'body{margin:0;padding:20px;font-family:var(--vscode-font-family);font-size:var(--vscode-font-size);color:var(--vscode-foreground);background:var(--vscode-editor-background)}',
+  '.wrap{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:16px}',
+  '.card{border:1px solid var(--vscode-widget-border);border-radius:8px;padding:16px;background:var(--vscode-sideBar-background,var(--vscode-editor-background))}',
+  '.card h1{margin:0 0 4px;font-size:16px}',
+  '.card h2{margin:0 0 10px;font-size:14px}',
+  '.hint{color:var(--vscode-descriptionForeground);font-size:12px;margin:0 0 8px}',
+  '.row{display:flex;align-items:center;gap:8px;padding:6px 0;cursor:pointer}',
+  '.row input{accent-color:var(--vscode-focusBorder);width:16px;height:16px;flex-shrink:0}',
+  '.field{display:block;padding:6px 0;font-size:12px;color:var(--vscode-descriptionForeground)}',
+  '.field input,.field select{display:block;width:100%;margin-top:4px;padding:6px 8px;background:var(--vscode-input-background);border:1px solid var(--vscode-input-border,var(--vscode-widget-border));border-radius:4px;color:var(--vscode-input-foreground);font:inherit;font-size:13px;box-sizing:border-box}',
+  '.field input:focus,.field select:focus{outline:1px solid var(--vscode-focusBorder);outline-offset:0}',
+  '.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}',
+  'button{padding:6px 14px;border-radius:4px;border:1px solid transparent;background:var(--vscode-button-background);color:var(--vscode-button-foreground);cursor:pointer;font:inherit;font-size:13px}',
+  'button:hover{background:var(--vscode-button-hoverBackground)}',
+  'button.secondary{background:var(--vscode-button-secondaryBackground);color:var(--vscode-button-secondaryForeground)}',
+  'button.secondary:hover{background:var(--vscode-button-secondaryHoverBackground,var(--vscode-button-secondaryBackground))}',
+  'button:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:1px}',
+].join('\n');
+
 /**
  * @param {string} id
  * @param {boolean} checkedValue
@@ -16,7 +36,8 @@ const core = require('../../../packages/core');
  * @returns {string}
  */
 function checkboxRow(id, checkedValue, label) {
-  return `<label><input type="checkbox" id="${id}"${checkedValue ? ' checked' : ''}> ${label}</label><br>`;
+  const checked = checkedValue ? ' checked' : '';
+  return `<label class="row"><input type="checkbox" id="${id}"${checked}> ${label}</label>`;
 }
 
 /**
@@ -27,7 +48,7 @@ function checkboxRow(id, checkedValue, label) {
  */
 function numberRow(id, value, label) {
   const text = value === null || value === undefined ? '' : String(value);
-  return `<label>${label} <input type="number" id="${id}" value="${text}"></label><br>`;
+  return `<label class="field">${label} <input type="number" id="${id}" value="${text}"></label>`;
 }
 
 /**
@@ -40,8 +61,11 @@ function renderSoundsForm(raw, nonce) {
   const lines = [
     '<!DOCTYPE html><html><head><meta charset="utf-8">',
     `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; img-src https: data:">`,
-    '</head><body>',
+    `<style nonce="${nonce}">${FORM_CSS}</style>`,
+    '</head><body><div class="wrap">',
+    '<section class="card">',
     '<h1>Axiom Sound Notifications</h1>',
+    '<p class="hint">Play a sound when tasks finish, need you, or error.</p>',
     checkboxRow('enabled', cfg.enabled, 'Master switch'),
     checkboxRow('onComplete', cfg.onComplete, 'On complete'),
     checkboxRow('onNeedsYou', cfg.onNeedsYou, 'On needs you'),
@@ -49,7 +73,8 @@ function renderSoundsForm(raw, nonce) {
     checkboxRow('onBatchComplete', cfg.onBatchComplete, 'On batch complete'),
     numberRow('cooldownMs', cfg.cooldownMs, 'Cooldown ms (blank = off)'),
     numberRow('volume', cfg.volume, 'Volume 0-100 (blank = system)'),
-    '<button id="test">Test sound</button> <button id="save">Save</button>',
+    '<div class="actions"><button id="test">Test sound</button> <button id="save" class="secondary">Save</button></div>',
+    '</section>',
     `<script nonce="${nonce}">const vscode = acquireVsCodeApi();`,
     'function read(){const n=id=>{const v=document.getElementById(id).value;return v===""?null:Number(v)};',
     'return {enabled:document.getElementById("enabled").checked,',
@@ -60,7 +85,7 @@ function renderSoundsForm(raw, nonce) {
     'cooldownMs:n("cooldownMs"), volume:n("volume")} }',
     'document.getElementById("test").addEventListener("click",()=>vscode.postMessage({type:"test"}));',
     'document.getElementById("save").addEventListener("click",()=>vscode.postMessage({type:"save",value:read()}));',
-    '</' + 'script></body></html>',
+    '</' + 'script></div></body></html>',
   ];
   return lines.join('');
 }
@@ -74,17 +99,19 @@ function renderSoundsForm(raw, nonce) {
  */
 function renderProvidersForm(nonce) {
   const lines = [
+    '<section class="card">',
     '<h2>Provider setup</h2>',
-    '<label>API key <input type="password" id="apiKey"></label><br>',
-    '<label>Think role model <input type="text" id="thinkerModel"></label><br>',
-    '<label>Do role model <input type="text" id="doerModel"></label><br>',
-    '<label>Web search mode <select id="searchMode"><option>provider_executed</option><option>local_fallback</option></select></label><br>',
-    '<label>Cache TTL <select id="cacheTtl"><option>5m</option><option>1h</option><option>30m</option><option>12h</option></select></label><br>',
-    '<button id="fetchModels">Fetch models</button> <button id="testConn">Test connection</button> <button id="saveProvider">Save provider</button>',
-    `<script nonce="${nonce}">const vscode = acquireVsCodeApi();`,
-    'document.getElementById("fetchModels").addEventListener("click",()=>vscode.postMessage({type:"fetchModels"}));',
-    'document.getElementById("testConn").addEventListener("click",()=>vscode.postMessage({type:"testConnection"}));',
-    'document.getElementById("saveProvider").addEventListener("click",()=>vscode.postMessage({type:"saveProvider",value:{apiKey:document.getElementById("apiKey").value,thinkerModel:document.getElementById("thinkerModel").value,doerModel:document.getElementById("doerModel").value,searchMode:document.getElementById("searchMode").value,cacheTtl:document.getElementById("cacheTtl").value}}));',
+    '<p class="hint">API key is stored in SecretStorage only — never in settings or logs.</p>',
+    '<label class="field">API key <input type="password" id="apiKey" autocomplete="off" spellcheck="false"></label>',
+    '<label class="field">Think role model <input type="text" id="thinkerModel" placeholder="e.g. anthropic/claude-sonnet-4"></label>',
+    '<label class="field">Do role model <input type="text" id="doerModel" placeholder="e.g. anthropic/claude-haiku"></label>',
+    '<label class="field">Web search mode <select id="searchMode"><option>provider_executed</option><option>local_fallback</option></select></label>',
+    '<label class="field">Cache TTL <select id="cacheTtl"><option>5m</option><option>1h</option><option>30m</option><option>12h</option></select></label>',
+    '<div class="actions"><button id="fetchModels" class="secondary">Fetch models</button> <button id="testConn" class="secondary">Test connection</button> <button id="saveProvider">Save provider</button></div>',
+    `</section><script nonce="${nonce}">const vscode2 = acquireVsCodeApi();`,
+    'document.getElementById("fetchModels").addEventListener("click",()=>vscode2.postMessage({type:"fetchModels"}));',
+    'document.getElementById("testConn").addEventListener("click",()=>vscode2.postMessage({type:"testConnection"}));',
+    'document.getElementById("saveProvider").addEventListener("click",()=>vscode2.postMessage({type:"saveProvider",value:{apiKey:document.getElementById("apiKey").value,thinkerModel:document.getElementById("thinkerModel").value,doerModel:document.getElementById("doerModel").value,searchMode:document.getElementById("searchMode").value,cacheTtl:document.getElementById("cacheTtl").value}}));',
     '</' + 'script>',
   ];
   return lines.join('');
@@ -103,12 +130,14 @@ function registerSettingsUi(_context, helpers) {
   const command = vscode.commands.registerCommand('axiom.openSettingsUi', () => {
     const nonce = crypto.randomBytes(16).toString('base64');
     const panel = vscode.window.createWebviewPanel(
-      'axiomSoundsSettings',
-      'Axiom Sound Settings',
+      'axiomSettings',
+      'Axiom Settings',
       { viewColumn: vscode.ViewColumn.One, preserveFocus: true },
       { enableScripts: true, retainContextWhenHidden: true }
     );
-    panel.webview.html = `${renderSoundsForm(readConfig(), nonce)}${renderProvidersForm(nonce)}`;
+    const base = renderSoundsForm(readConfig(), nonce);
+    const providers = renderProvidersForm(nonce);
+    panel.webview.html = base.replace('</body></html>', `${providers}</body></html>`);
     panel.webview.onDidReceiveMessage((message) => {
       if (message?.type === 'test') core.playSound('complete', readConfig());
       if (message?.type === 'save') {
@@ -140,4 +169,10 @@ function storeProviderKey(context, value) {
   return context.secrets.store('axiom.apiKey', key);
 }
 
-module.exports = { renderSoundsForm, renderProvidersForm, registerSettingsUi, storeProviderKey };
+module.exports = {
+  renderSoundsForm,
+  renderProvidersForm,
+  registerSettingsUi,
+  storeProviderKey,
+  FORM_CSS,
+};

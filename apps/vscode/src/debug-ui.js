@@ -58,15 +58,23 @@ function createDebugPanel(deps) {
      */
     render(options) {
       const nonce = options?.nonce ?? 'debug-nonce';
-      const sources = logSources.map((s) => `<li>${s}</li>`).join('');
+      const sources = logSources.map((s) => `<li><span class="chip">${s}</span></li>`).join('');
+      const css = [
+        'body{margin:0;padding:14px;font-family:var(--vscode-font-family);font-size:var(--vscode-font-size);color:var(--vscode-foreground)}',
+        '.panel{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:12px}',
+        'ul.sources{display:flex;gap:6px;flex-wrap:wrap;list-style:none;padding:0;margin:0}',
+        '.chip{border:1px solid var(--vscode-widget-border);border-radius:999px;padding:2px 10px;font-size:11px;color:var(--vscode-descriptionForeground)}',
+        `#logbox{height:${logBoxHeight}px;overflow:auto;border:1px solid var(--vscode-widget-border);border-radius:6px;background:var(--vscode-textCodeBlock-background);padding:10px;font-family:var(--vscode-editor-font-family);font-size:12px}`,
+        '.guide{white-space:pre-wrap;background:transparent;border:1px dashed var(--vscode-widget-border);border-radius:6px;padding:10px;font-size:12px;color:var(--vscode-descriptionForeground)}',
+      ].join('\n');
       const lines = [
         '<html><head>',
-        `<style nonce="${nonce}">#logbox{height:${logBoxHeight}px;overflow:auto;border:1px solid #ccc}</style>`,
-        '</head><body>',
-        `<ul id="sources">${sources}</ul>`,
-        '<div id="logbox"></div>',
+        `<style nonce="${nonce}">${css}</style>`,
+        '</head><body><div class="panel">',
+        `<ul class="sources">${sources}</ul>`,
+        '<div id="logbox" role="log" aria-label="Debug log"></div>',
         buildGuideHtml({ guide: options?.guide, nonce }),
-        '</body></html>',
+        '</div></body></html>',
       ];
       return lines.join('');
     },

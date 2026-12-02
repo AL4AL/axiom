@@ -2,7 +2,7 @@
   "name": "axiom",
   "displayName": "Axiom",
   "description": "Native AI coding agent \u2014 built from first principles, zero dependencies",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "publisher": "sajjad",
   "engines": {
     "vscode": "^1.80.0"
@@ -14,12 +14,32 @@
   "main": "./apps/vscode/src/extension.js",
   "activationEvents": [],
   "contributes": {
+    "menus": {
+      "view/title": [
+        {
+          "command": "axiom.newTask",
+          "when": "view == axiom.chat",
+          "group": "navigation"
+        },
+        {
+          "command": "axiom.openSettings",
+          "when": "view == axiom.chat",
+          "group": "navigation"
+        },
+        {
+          "command": "axiom.showLogs",
+          "when": "view == axiom.chat",
+          "group": "navigation"
+        }
+      ]
+    },
     "viewsContainers": {
       "activitybar": [
         {
           "id": "axiom",
           "title": "Axiom",
-          "icon": "media/activity-dark.svg"
+          "icon": "media/activity-light.svg",
+          "darkIcon": "media/activity-dark.svg"
         }
       ]
     },
