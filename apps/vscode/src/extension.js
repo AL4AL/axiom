@@ -8,6 +8,7 @@ const debugUi = require('./debug-ui');
 const lmTools = require('./lm-tools');
 const acpServer = require('./acp-server');
 const diffReview = require('./diff-review');
+const logger = require('./logger');
 
 /**
  * Reads the raw `axiom.sounds` object (defaults applied by parseSoundsConfig).
@@ -89,13 +90,31 @@ function wireAdapters(context) {
 }
 
 /**
+ * Creates the axiom output/log channel (Output + LogOutputChannel).
+ * @returns {{show: Function, info: Function}} Logger facade.
+ */
+function createLogChannel() {
+  const log = logger.createAxiomLogger(vscode.window, { channelName: 'Axiom' });
+  log.info('Extension "Axiom" is now active!');
+  return log;
+}
+
+/**
  * Activates the extension: registers commands and wires the engine to VS Code APIs.
  * @param {vscode.ExtensionContext} context
  * @returns {void}
  */
 function activate(context) {
-  console.log('Extension "Axiom" is now active!');
+  const log = createLogChannel();
+  context.subscriptions.push(vscode.commands.registerCommand('axiom.showLogs', () => log.show()));
   sweepSessionLog(context);
+  const webviewProvider = require('./webview-provider').createWebviewProvider({});
+  context.subscriptions.push(
+    vscode.window.registerWebviewViewProvider(
+      'axiom.chat',
+      /** @type {vscode.WebviewViewProvider} */ (/** @type {unknown} */ (webviewProvider))
+    )
+  );
   const testSound = vscode.commands.registerCommand('axiom.testSound', () => {
     const config = readSoundsConfig();
     const fired = core.playSound('complete', config);
@@ -127,6 +146,7 @@ function deactivate() {}
 
 module.exports = {
   activate,
+  createLogChannel,
   deactivate,
   readSoundsConfig,
   sweepSessionLog,
