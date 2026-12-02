@@ -40,7 +40,9 @@ test('agent runtime: parked failure chimes error, not complete', async () => {
   core.resetCooldown();
   const mock = makeMockSpawn();
   const runtime = core.createAgentRuntime({ deps: { platform: 'darwin', spawn: mock.spawn } });
-  const result = await runtime.run(async () => ({ ok: false, parked: true }));
+  const result = /** @type {Record<string, unknown>} */ (
+    await runtime.run(async () => ({ ok: false, parked: true }))
+  );
   assert.equal(result.ok, false);
   assert.equal(mock.calls.length, 1);
   assert.match(mock.calls[0].args.join(' '), /Basso\.aiff/);
@@ -56,7 +58,7 @@ test('agent runtime: thrown interrupt is swallowed as { ok: false } and chimes e
   async function exploding() {
     throw new Error('crash');
   }
-  const result = await runtime.run(exploding);
+  const result = /** @type {Record<string, unknown>} */ (await runtime.run(exploding));
   assert.equal(result.ok, false);
   assert.equal(mock.calls.length, 1);
   assert.match(mock.calls[0].args.join(' '), /Basso\.aiff/);
