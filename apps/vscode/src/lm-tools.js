@@ -28,13 +28,13 @@ function toLmTool(def) {
  * Registers Axiom tools as `vscode.lm` tools.
  * @param {any} vscode - Injected vscode API (or mock).
  * @param {Array<{name: string, invoke?: Function}>} [tools] - Executable tools to register.
- * @returns {{registered: string[], disposables: object[]}} Registration outcome.
+ * @returns {{registered: string[], disposables: Array<any>}} Registration outcome.
  */
 function registerLmTools(vscode, tools) {
   const registerTool = vscode?.lm?.registerTool;
   /** @type {string[]} */
   const registered = [];
-  /** @type {object[]} */
+  /** @type {Array<any>} */
   const disposables = [];
   const defs = LM_TOOL_DEFS.map(toLmTool);
   for (const def of defs) {

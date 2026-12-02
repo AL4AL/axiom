@@ -26,21 +26,11 @@ function markSvg(size) {
 }
 
 /**
- * @param {string} title - Document title.
  * @returns {string} Body markup.
  */
-function chatBody(title) {
+function chatBody() {
   const lines = [
     '<div class="app">',
-    '<header class="topbar">',
-    `<span class="mark" aria-hidden="true">${markSvg(18)}</span>`,
-    `<span class="title">${title}</span>`,
-    '<span class="subtitle">Chat</span>',
-    '<span class="spacer"></span>',
-    '<button class="icon-btn" data-action="newTask" title="New task" aria-label="New task"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>',
-    '<button class="icon-btn" data-action="openSettings" title="Settings" aria-label="Settings"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 1v2.5M8 12.5V15M1 8h2.5M12.5 8H15M3 3l1.7 1.7M11.3 11.3 13 13M13 3l-1.7 1.7M4.7 11.3 3 13" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>',
-    '<button class="icon-btn" data-action="showLogs" title="Show logs" aria-label="Show logs"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="4" width="11" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5 8h6M5 10.5h3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>',
-    '</header>',
     '<main id="messages" class="messages">',
     '<section id="empty" class="empty">',
     markSvg(44),
@@ -86,7 +76,7 @@ function buildChatHtml(options) {
     `<title>${title}</title>`,
     `<style nonce="${nonce}">${chatCss()}</style>`,
     '</head><body>',
-    chatBody(title),
+    chatBody(),
     `<script nonce="${nonce}">${chatScript()}</script>`,
     '</body></html>',
   ];

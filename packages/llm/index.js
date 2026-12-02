@@ -9,6 +9,7 @@ const adapter = require('./openai-compatible');
 const router = require('./role-router');
 const mcp = require('./mcp-client');
 const batch = require('./openrouter-batch');
+const stream = require('./stream');
 
 module.exports = {
   ProviderDefaults: providers.ProviderDefaults,
@@ -24,6 +25,8 @@ module.exports = {
   classifyError: adapter.classifyError,
   parseSseLine: adapter.parseSseLine,
   parseTTL: adapter.parseTTL,
+  createCallStream: stream.createCallStream,
+  asOpenAiTools: stream.asOpenAiTools,
   createRoleRouter: router.createRoleRouter,
   qualifyToolName: mcp.qualifyToolName,
   listMcpTools: mcp.listTools,

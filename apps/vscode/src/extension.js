@@ -2,13 +2,16 @@ const vscode = require('vscode');
 const core = require('../../../packages/core');
 const settingsUi = require('./settings-ui');
 const toolExecutors = require('./tool-executors');
-const approvalUi = require('./approval-ui');
 const webviewProvider = require('./webview-provider');
-const debugUi = require('./debug-ui');
+const chatRuntime = require('./chat-runtime');
+const featureCommands = require('./feature-commands');
 const lmTools = require('./lm-tools');
 const acpServer = require('./acp-server');
-const diffReview = require('./diff-review');
 const logger = require('./logger');
+
+/**
+ * @typedef {{thinkerModel?: string, doerModel?: string, reviewerModel?: string, searchMode?: string, cacheTtl?: string}} ProvidersConfig
+ */
 
 /**
  * Reads the raw `axiom.sounds` object (defaults applied by parseSoundsConfig).
@@ -17,6 +20,15 @@ const logger = require('./logger');
 function readSoundsConfig() {
   const config = vscode.workspace.getConfiguration('axiom');
   return config.get('sounds') ?? {};
+}
+
+/**
+ * Reads role model mapping from `axiom.providers` settings.
+ * @returns {ProvidersConfig}
+ */
+function readProvidersConfig() {
+  const config = vscode.workspace.getConfiguration('axiom');
+  return config.get('providers') ?? {};
 }
 
 /**
@@ -31,62 +43,74 @@ function sweepSessionLog(context) {
 }
 
 /**
- * Registers the four new feature commands (cost/export/import/checkpoint).
- * @param {vscode.ExtensionContext} context
- * @returns {void}
+ * @returns {string} First workspace folder, or empty.
  */
-function registerFeatureCommands(context) {
-  context.subscriptions.push(
-    vscode.commands.registerCommand('axiom.costReport', () =>
-      vscode.window.showInformationMessage(
-        'Cost report reads .axiom/costs/ directly (UI telemetry only).'
-      )
-    )
-  );
-  context.subscriptions.push(
-    vscode.commands.registerCommand('axiom.exportSession', () =>
-      vscode.window.showInformationMessage('Export session: .tar.gz bundle via system tar/zip.')
-    )
-  );
-  context.subscriptions.push(
-    vscode.commands.registerCommand('axiom.importSession', () =>
-      vscode.window.showInformationMessage('Import session bundle (.axiom-session).')
-    )
-  );
-  context.subscriptions.push(
-    vscode.commands.registerCommand('axiom.createCheckpoint', () =>
-      vscode.window.showInformationMessage('Create checkpoint: snapshot + session label.')
-    )
-  );
+function workspaceRoot() {
+  return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '';
 }
 
 /**
- * Wires adapters: tool executors, approval dialog, webview, debug, LM, ACP.
+ * Registers the real feature commands (cost/export/import/checkpoint/
+ * undo/redo/new task). All delegate to core implementations.
  * @param {vscode.ExtensionContext} context
- * @returns {{executors: object, approval: object, webview: object, debug: object, lm: object, acp: object, diff: object}}
+ * @param {{provider: any, badge: any, stacks: any, chat: any}} deps
+ * @returns {void}
  */
-function wireAdapters(context) {
-  const roots = vscode.workspace.workspaceFolders?.map((f) => f.uri.fsPath) ?? [];
-  const executors = toolExecutors.createToolExecutors({ vscode, workspaceRoot: roots[0] ?? '' });
-  const approval = approvalUi;
-  const webview = webviewProvider.createWebviewProvider({ vscode, viewId: 'axiom.chat' });
-  const debug = debugUi.createDebugPanel({ vscode });
-  const lm = lmTools.registerLmTools(vscode, lmTools.LM_TOOL_DEFS);
-  const acp = acpServer.createAcpServer({});
-  const diff = diffReview;
-  context.subscriptions.push(
-    vscode.commands.registerCommand('axiom.openSettingsUi', () =>
-      vscode.commands.executeCommand('workbench.action.openSettings', 'axiom')
-    )
-  );
-  void executors;
-  void approval;
-  void webview;
-  void debug;
-  void lm;
-  void acp;
-  void diff;
-  return { executors, approval, webview, debug, lm, acp, diff };
+function registerFeatureCommands(context, deps) {
+  const root = workspaceRoot();
+  /** @type {Array<{id: string, run: (...args: any[]) => any}>} */
+  const commands = [
+    { id: 'axiom.costReport', run: () => featureCommands.reportCost(vscode, root, deps.badge) },
+    { id: 'axiom.exportSession', run: () => featureCommands.exportSession(vscode, root) },
+    { id: 'axiom.importSession', run: () => featureCommands.importSession(vscode, root) },
+    { id: 'axiom.createCheckpoint', run: () => featureCommands.createCheckpoint(vscode, root) },
+    { id: 'axiom.undo', run: () => featureCommands.undo(vscode, root, deps.stacks) },
+    { id: 'axiom.redo', run: () => featureCommands.redo(vscode, root, deps.stacks) },
+    {
+      id: 'axiom.newTask',
+      run: async () => {
+        await vscode.commands.executeCommand('workbench.view.extension.axiom');
+        await deps.chat.clear();
+        await deps.provider.postMessage({ type: 'status', text: 'New task started' });
+      },
+    },
+  ];
+  for (const command of commands) {
+    context.subscriptions.push(vscode.commands.registerCommand(command.id, command.run));
+  }
+}
+
+/**
+ * Wires LM tools + ACP stdio (when launched with --acp) into subscriptions.
+ * @param {vscode.ExtensionContext} context
+ * @param {Record<string, Function>} executors - Tool executors for LM invoke.
+ * @returns {void}
+ */
+function wireAdapters(context, executors) {
+  const tools = Object.entries(executors).map(([name, execute]) => ({
+    name,
+    invoke: async (/** @type {object} */ input) => execute(input ?? {}),
+  }));
+  const registered = lmTools.registerLmTools(vscode, tools);
+  context.subscriptions.push(...registered.disposables);
+  attachAcpIfRequested();
+}
+
+/**
+ * Attaches the ACP stdio handler to process stdin/stdout when launched
+ * with `--acp` (editor interop). No-op in the normal extension host.
+ * @returns {void}
+ */
+function attachAcpIfRequested() {
+  if (!process.argv.includes('--acp')) return;
+  const readline = require('node:readline');
+  const io = acpServer.createStdioHandler({
+    write: (/** @type {string} */ text) => process.stdout.write(text),
+  });
+  const lineReader = readline.createInterface({ input: process.stdin, terminal: false });
+  lineReader.on('line', (/** @type {string} */ line) => {
+    void io.handleLine(line);
+  });
 }
 
 /**
@@ -100,16 +124,13 @@ function createLogChannel() {
 }
 
 /**
- * Handles chat view actions posted from the webview top bar.
+ * Handles chat view actions posted from the webview (legacy compat).
  * @param {string} type - Action type (newTask/openSettings/showLogs).
  * @param {{show: Function}} log - Logger facade.
  * @returns {Promise<void>} Completion.
  */
 async function handleChatAction(type, log) {
-  if (type === 'newTask') {
-    await vscode.commands.executeCommand('workbench.view.extension.axiom');
-    await vscode.commands.executeCommand('axiom.newTask');
-  }
+  if (type === 'newTask') await vscode.commands.executeCommand('axiom.newTask');
   if (type === 'openSettings') await vscode.commands.executeCommand('axiom.openSettings');
   if (type === 'showLogs') log.show();
 }
@@ -123,8 +144,35 @@ function activate(context) {
   const log = createLogChannel();
   context.subscriptions.push(vscode.commands.registerCommand('axiom.showLogs', () => log.show()));
   sweepSessionLog(context);
-  const chatProvider = require('./webview-provider').createWebviewProvider({
+  const root = workspaceRoot();
+  const executors = toolExecutors.createToolExecutors({ vscode, workspaceRoot: root });
+  const stacks = featureCommands.createRevertStacks();
+  const cp = require('node:child_process');
+  const snapshot = core.createSnapshotService({
+    spawnFn: /** @type {any} */ (featureCommands.gitSpawnFn(cp)),
+    cwd: root,
+  });
+  /**
+   * @returns {Promise<void>} Tracks a pre-turn snapshot for undo.
+   */
+  async function onTurnStart() {
+    const hash = await snapshot.track({ message: 'axiom turn' }).catch(() => null);
+    if (hash) stacks.undoStack.push(hash);
+  }
+  /** @type {{runChat: Function, clear: Function, history: Array<object>} | null} */
+  let chat = null;
+  const chatProvider = webviewProvider.createWebviewProvider({
+    onChat: (/** @type {string} */ text) => /** @type {any} */ (chat).runChat(text),
     onAction: (/** @type {string} */ type) => handleChatAction(type, log),
+  });
+  chat = chatRuntime.createChatRuntime({
+    vscode,
+    executors,
+    readApiKey: async () => (await context.secrets.get('axiom.apiKey')) ?? '',
+    readModels: readProvidersConfig,
+    readSoundsConfig,
+    onTurnStart,
+    provider: chatProvider,
   });
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(
@@ -132,31 +180,44 @@ function activate(context) {
       /** @type {vscode.WebviewViewProvider} */ (/** @type {unknown} */ (chatProvider))
     )
   );
-  const testSound = vscode.commands.registerCommand('axiom.testSound', () => {
-    const config = readSoundsConfig();
-    const fired = core.playSound('complete', config);
-    vscode.window.showInformationMessage(
-      fired ? 'Played the Axiom complete sound.' : 'Sound is off. Enable it in Axiom settings.'
-    );
-  });
-  context.subscriptions.push(testSound);
-  const helloWorld = vscode.commands.registerCommand('axiom.helloWorld', () => {
-    vscode.window.showInformationMessage('Hello from Axiom — native AI coding agent!');
-  });
-  context.subscriptions.push(helloWorld);
-  const newTask = vscode.commands.registerCommand('axiom.newTask', () => {
-    vscode.window.showInformationMessage('New task: the full turn loop lands in Phase 3.');
-  });
-  context.subscriptions.push(newTask);
-  const openSettings = vscode.commands.registerCommand('axiom.openSettings', () => {
-    vscode.commands.executeCommand('workbench.action.openSettings', 'axiom');
-  });
-  context.subscriptions.push(openSettings);
+  const badge = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
+  badge.command = 'axiom.costReport';
+  badge.text = 'Axiom: $0.00';
+  badge.tooltip = 'View cost report';
+  context.subscriptions.push(badge);
+  badge.show();
+  registerFeatureCommands(context, { provider: chatProvider, badge, stacks, chat });
+  registerBasicCommands(context);
   context.subscriptions.push(
     settingsUi.registerSettingsUi(context, { readConfig: readSoundsConfig })
   );
-  registerFeatureCommands(context);
-  wireAdapters(context);
+  wireAdapters(context, executors);
+}
+
+/**
+ * Registers hello-world, sound test, and native settings commands.
+ * @param {vscode.ExtensionContext} context
+ * @returns {void}
+ */
+function registerBasicCommands(context) {
+  context.subscriptions.push(
+    vscode.commands.registerCommand('axiom.testSound', () => {
+      const fired = core.playSound('complete', readSoundsConfig());
+      vscode.window.showInformationMessage(
+        fired ? 'Played the Axiom complete sound.' : 'Sound is off. Enable it in Axiom settings.'
+      );
+    })
+  );
+  context.subscriptions.push(
+    vscode.commands.registerCommand('axiom.helloWorld', () => {
+      vscode.window.showInformationMessage('Hello from Axiom — native AI coding agent!');
+    })
+  );
+  context.subscriptions.push(
+    vscode.commands.registerCommand('axiom.openSettings', () => {
+      vscode.commands.executeCommand('workbench.action.openSettings', 'axiom');
+    })
+  );
 }
 
 function deactivate() {}
@@ -167,7 +228,9 @@ module.exports = {
   handleChatAction,
   deactivate,
   readSoundsConfig,
+  readProvidersConfig,
   sweepSessionLog,
   registerFeatureCommands,
   wireAdapters,
+  registerBasicCommands,
 };

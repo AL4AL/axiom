@@ -1,0 +1,245 @@
+/**
+ * Real streaming call for the role router (fetch-only, no http2).
+ * Uses the pure builders/dparsers from openai-compatible; deps are
+ * injected so tests stub fetch without network.
+ */
+
+const { buildHeaders, buildRequest, classifyError, parseSseLine } = require('./openai-compatible');
+
+/**
+ * @typedef {{provider: string, modelId: string}} Profile
+ * @typedef {{messages?: Array<object>, tools?: Array<object>}} StreamRequest
+ * @typedef {{ok: boolean, status: number, body?: unknown, text?: Function}} FetchResponse
+ */
+
+/**
+ * Maps ToolDef-shaped tools to OpenAI function-tool shape.
+ * @param {Array<object>} tools
+ * @returns {Array<object>}
+ */
+function asOpenAiTools(tools) {
+  return (tools ?? []).map((tool) => {
+    const item = /** @type {{name?: string, description?: string, inputSchema?: object}} */ (tool);
+    return {
+      type: 'function',
+      function: {
+        name: item.name ?? 'unknown',
+        description: item.description ?? '',
+        parameters: item.inputSchema ?? { type: 'object', properties: {} },
+      },
+    };
+  });
+}
+
+/**
+ * @param {{provider?: string, modelId?: string}} profile
+ * @param {{messages?: Array<object>, tools?: Array<object>}} request
+ * @param {string} apiKey
+ * @param {string} baseUrl
+ * @returns {{baseUrl: string, modelId: string, messages: Array<object>, tools: Array<object>, apiKey: string, provider: string}}
+ */
+function buildStreamInput(profile, request, apiKey, baseUrl) {
+  return {
+    baseUrl,
+    modelId: profile?.modelId ?? 'gpt-4o-mini',
+    messages: request?.messages ?? [],
+    tools: asOpenAiTools(request?.tools ?? []),
+    apiKey,
+    provider: profile?.provider ?? 'openrouter',
+  };
+}
+
+/**
+ * Accumulates SSE deltas into text + normalized tool calls.
+ * @param {Array<object>} deltas
+ * @param {string} text
+ * @param {Map<number, {id: string, name: string, args: string}>} calls
+ * @returns {string}
+ */
+function applyDeltas(deltas, text, calls) {
+  let next = text;
+  for (const delta of deltas ?? []) {
+    const item = /** @type {{text?: string, toolCall?: object}} */ (delta);
+    if (typeof item.text === 'string') next += item.text;
+    const call =
+      /** @type {{index?: number, id?: string, function?: {name?: string, arguments?: string}}} */ (
+        item.toolCall ?? {}
+      );
+    if (call.function) {
+      const index = typeof call.index === 'number' ? call.index : 0;
+      const slot = calls.get(index) ?? { id: '', name: '', args: '' };
+      slot.id = call.id ?? slot.id;
+      slot.name = call.function.name ?? slot.name;
+      slot.args += call.function.arguments ?? '';
+      calls.set(index, slot);
+    }
+  }
+  return next;
+}
+
+/**
+ * Converts accumulated tool-call slots into {tool, input} pairs.
+ * @param {Map<number, {id: string, name: string, args: string}>} calls
+ * @returns {Array<{tool: string, input: object}>}
+ */
+function finishToolCalls(calls) {
+  /** @type {Array<{tool: string, input: object}>} */
+  const out = [];
+  for (const slot of calls.values()) {
+    let input = {};
+    try {
+      input = slot.args ? /** @type {object} */ (JSON.parse(slot.args)) : {};
+    } catch {
+      input = { _raw: slot.args };
+    }
+    out.push({ tool: slot.name || 'unknown', input });
+  }
+  return out;
+}
+
+/**
+ * @param {object} chunk
+ * @returns {{inputTokens: number, outputTokens: number}|null}
+ */
+function usageOf(chunk) {
+  const usage = /** @type {{prompt_tokens?: number, completion_tokens?: number}} */ (
+    /** @type {Record<string, unknown>} */ (chunk).usage ?? {}
+  );
+  if (typeof usage.prompt_tokens !== 'number') return null;
+  return { inputTokens: usage.prompt_tokens, outputTokens: usage.completion_tokens ?? 0 };
+}
+
+/**
+ * Creates the callStream function the role router delegates to.
+ * @param {{fetch?: Function, getApiKey?: Function, onDelta?: Function}} [deps] - Injections.
+ * @returns {Function} Async callStream({profile, baseUrl, request}).
+ */
+function createCallStream(deps) {
+  const fetchImpl = deps?.fetch ?? globalThis.fetch;
+  const getApiKey = deps?.getApiKey ?? (() => '');
+  const onDelta = deps?.onDelta;
+
+  /**
+   * @param {{profile: Profile, baseUrl: string, request: StreamRequest}} args
+   * @returns {Promise<object>} {ok, text, toolCalls, usage} or {ok:false, error}
+   */
+  async function callStream(args) {
+    const apiKey = /** @type {string} */ (await getApiKey(args?.profile?.provider));
+    if (!apiKey) return { ok: false, retryable: false, error: 'no-api-key' };
+    const input = buildStreamInput(args?.profile, args?.request, apiKey, args.baseUrl);
+    const res = /** @type {any} */ (
+      await fetchImpl(`${args.baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: buildHeaders(input),
+        body: JSON.stringify(buildRequest(input)),
+      }).catch(
+        /** @param {unknown} err */ (err) => {
+          return { networkError: err };
+        }
+      )
+    );
+    if (res?.networkError) {
+      const classified = classifyError(res.networkError);
+      return { ok: false, retryable: classified.retryable, error: classified.reason };
+    }
+    if (!res.ok) return buildHttpFailure(res);
+    return readStreamBody(res, onDelta);
+  }
+
+  return callStream;
+}
+
+/**
+ * @param {FetchResponse} res - Fetch response with ok === false.
+ * @returns {Promise<{ok: false, retryable: boolean, error: string}>}
+ */
+async function buildHttpFailure(res) {
+  const err = /** @type {Record<string, unknown>} */ ({
+    status: res.status,
+    message: 'http-error',
+  });
+  if (typeof res.text === 'function') {
+    const body = /** @type {string} */ (await res.text().catch(() => ''));
+    err.message = body ? body.slice(0, 200) : 'http-error';
+  }
+  const classified = classifyError(err);
+  return { ok: false, retryable: classified.retryable, error: classified.reason };
+}
+
+/**
+ * @param {FetchResponse} res - Fetch response with ok === true.
+ * @param {Function|undefined} onDelta
+ * @returns {Promise<object>}
+ */
+async function readStreamBody(res, onDelta) {
+  const body = /** @type {{getReader?: Function, text?: Function}} */ (res.body ?? {});
+  if (typeof body.getReader !== 'function') return readJsonBody(res, onDelta);
+  let text = '';
+  /** @type {Map<number, {id: string, name: string, args: string}>} */
+  const calls = new Map();
+  /** @type {{inputTokens: number, outputTokens: number}|null} */
+  let usage = null;
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let tail = '';
+  for (;;) {
+    const { done, value } = /** @type {{done: boolean, value?: Uint8Array}} */ (
+      await reader.read()
+    );
+    if (done) break;
+    tail += decoder.decode(value, { stream: true });
+    const result = drainLines(tail, calls);
+    tail = result.tail;
+    text += result.text;
+    usage = result.usage ?? usage;
+    if (typeof onDelta === 'function' && result.text) onDelta(result.text);
+  }
+  const result = drainLines(`${tail}\n`, calls);
+  text += result.text;
+  usage = result.usage ?? usage;
+  return { ok: true, text, toolCalls: finishToolCalls(calls), usage };
+}
+
+/**
+ * @param {string} buffer
+ * @param {Map<number, {id: string, name: string, args: string}>} calls
+ * @returns {{tail: string, text: string, usage: {inputTokens: number, outputTokens: number}|null}}
+ */
+function drainLines(buffer, calls) {
+  let tail = buffer;
+  let text = '';
+  /** @type {{inputTokens: number, outputTokens: number}|null} */
+  let usage = null;
+  const lines = tail.split('\n');
+  tail = lines.pop() ?? '';
+  for (const line of lines) {
+    for (const delta of parseSseLine(line)) {
+      text += applyDeltas([delta], '', calls);
+    }
+    if (line.trim().startsWith('data:')) {
+      try {
+        usage = usageOf(JSON.parse(line.trim().slice(5))) ?? usage;
+      } catch {
+        /* ignore non-JSON data lines */
+      }
+    }
+  }
+  return { tail, text, usage };
+}
+
+/**
+ * @param {FetchResponse} res
+ * @param {Function|undefined} onDelta
+ * @returns {Promise<object>}
+ */
+async function readJsonBody(res, onDelta) {
+  const textFn = /** @type {Function} */ (res.text);
+  const body = /** @type {Record<string, unknown>} */ (JSON.parse(await textFn.call(res)));
+  const choices = /** @type {Array<Record<string, unknown>>} */ (body.choices ?? []);
+  const message = /** @type {Record<string, unknown>} */ (choices[0]?.message ?? {});
+  const text = typeof message.content === 'string' ? message.content : '';
+  if (typeof onDelta === 'function' && text) onDelta(text);
+  return { ok: true, text, toolCalls: [], usage: null };
+}
+
+module.exports = { createCallStream, asOpenAiTools, applyDeltas, finishToolCalls };

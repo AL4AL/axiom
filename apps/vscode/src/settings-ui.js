@@ -27,6 +27,7 @@ const FORM_CSS = [
   'button.secondary{background:var(--vscode-button-secondaryBackground);color:var(--vscode-button-secondaryForeground)}',
   'button.secondary:hover{background:var(--vscode-button-secondaryHoverBackground,var(--vscode-button-secondaryBackground))}',
   'button:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:1px}',
+  '.models{max-height:160px;overflow:auto;margin:10px 0 0;padding-left:22px;color:var(--vscode-descriptionForeground);font-size:12px}',
 ].join('\n');
 
 /**
@@ -108,13 +109,37 @@ function renderProvidersForm(nonce) {
     '<label class="field">Web search mode <select id="searchMode"><option>provider_executed</option><option>local_fallback</option></select></label>',
     '<label class="field">Cache TTL <select id="cacheTtl"><option>5m</option><option>1h</option><option>30m</option><option>12h</option></select></label>',
     '<div class="actions"><button id="fetchModels" class="secondary">Fetch models</button> <button id="testConn" class="secondary">Test connection</button> <button id="saveProvider">Save provider</button></div>',
+    '<ul id="models" class="models"></ul>',
     `</section><script nonce="${nonce}">const vscode2 = acquireVsCodeApi();`,
     'document.getElementById("fetchModels").addEventListener("click",()=>vscode2.postMessage({type:"fetchModels"}));',
     'document.getElementById("testConn").addEventListener("click",()=>vscode2.postMessage({type:"testConnection"}));',
     'document.getElementById("saveProvider").addEventListener("click",()=>vscode2.postMessage({type:"saveProvider",value:{apiKey:document.getElementById("apiKey").value,thinkerModel:document.getElementById("thinkerModel").value,doerModel:document.getElementById("doerModel").value,searchMode:document.getElementById("searchMode").value,cacheTtl:document.getElementById("cacheTtl").value}}));',
+    'window.addEventListener("message",e=>{const d=e.data||{};if(d.type!=="models")return;',
+    'const list=document.getElementById("models");list.replaceChildren();',
+    '(d.models||[]).slice(0,50).forEach(m=>{const li=document.createElement("li");li.textContent=m;list.append(li)});});',
     '</' + 'script>',
   ];
   return lines.join('');
+}
+
+/**
+ * Fetches the model list for the saved provider via /models.
+ * @param {{secrets: {get: Function}}} context - Extension context with secrets.
+ * @returns {Promise<{ok: boolean, models?: string[], error?: string}>} Outcome.
+ */
+async function fetchModels(context) {
+  const key = /** @type {string} */ (await context.secrets.get('axiom.apiKey')) ?? '';
+  if (!key) return { ok: false, error: 'Save your API key first.' };
+  const res = await fetch('https://openrouter.ai/api/v1/models', {
+    headers: { Authorization: `Bearer ${key}` },
+  }).catch(() => null);
+  if (!res?.ok) return { ok: false, error: 'Fetch failed — check the key and connection.' };
+  const body = /** @type {{data?: Array<{id?: string}>}} */ (await res.json().catch(() => ({})));
+  const models = (body.data ?? [])
+    .map((entry) => entry.id ?? '')
+    .filter(Boolean)
+    .slice(0, 50);
+  return { ok: true, models };
 }
 
 /**
@@ -145,14 +170,46 @@ function registerSettingsUi(_context, helpers) {
           .getConfiguration('axiom.sounds')
           .update(message.value, vscode.ConfigurationTarget.Global);
       }
-      if (message?.type === 'saveProvider') void storeProviderKey(_context, message.value);
+      if (message?.type === 'saveProvider') void saveProvider(_context, message.value);
       if (message?.type === 'fetchModels')
-        vscode.window.showInformationMessage('Fetch models: calls provider /models via fetch.');
+        void fetchModels(_context).then((result) => {
+          if (result.ok) panel.webview.postMessage({ type: 'models', models: result.models });
+          const text = result.ok ? `Fetched ${result.models?.length ?? 0} models.` : result.error;
+          vscode.window.showInformationMessage(String(text ?? 'Fetch failed.'));
+        });
       if (message?.type === 'testConnection')
-        vscode.window.showInformationMessage('Test connection: provider health check via fetch.');
+        void fetchModels(_context).then((result) => {
+          const text = result.ok ? 'Connection OK.' : result.error;
+          vscode.window.showInformationMessage(String(text ?? 'Connection failed.'));
+        });
     });
   });
   return command;
+}
+
+/**
+ * Saves the provider form: the API key goes to SecretStorage only,
+ * the role model mapping persists to `axiom.providers` settings.
+ * @param {{secrets: {store: Function}}} context - Extension context with secrets.
+ * @param {{apiKey?: string, thinkerModel?: string, doerModel?: string, searchMode?: string, cacheTtl?: string}} value - Provider form value.
+ * @returns {Promise<void>} Save outcome.
+ */
+async function saveProvider(context, value) {
+  const vscode = require('vscode');
+  await storeProviderKey(context, value);
+  /** @type {Record<string, string>} */
+  const providers = {
+    thinkerModel: value?.thinkerModel ?? 'gpt-4o-mini',
+    doerModel: value?.doerModel ?? 'gpt-4o-mini',
+    reviewerModel: 'gpt-4o-mini',
+    searchMode: value?.searchMode ?? 'provider_executed',
+    cacheTtl: value?.cacheTtl ?? '5m',
+  };
+  const config = vscode.workspace.getConfiguration('axiom.providers');
+  for (const [key, entry] of Object.entries(providers)) {
+    await config.update(key, entry, vscode.ConfigurationTarget.Global);
+  }
+  vscode.window.showInformationMessage('Provider saved.');
 }
 
 /**
@@ -174,5 +231,7 @@ module.exports = {
   renderProvidersForm,
   registerSettingsUi,
   storeProviderKey,
+  saveProvider,
+  fetchModels,
   FORM_CSS,
 };

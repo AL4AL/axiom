@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 - Engine actually wired (no more stubs)
+- Single native header: removed the duplicate in-webview top bar, keeping the `view/title` toolbar (new task / settings / logs) as the only buttons
+- Chat now runs the real turn loop: AgentRuntime + role router + streaming fetch (new `packages/llm/stream.js`) with approval gate, in-memory shaped history, and cost/snapshot hooks
+- Real feature commands: cost report reads `.axiom/costs` (plus status-bar badge), session export/import via system tar/zip, labeled checkpoints, undo/redo turns via git snapshots, and new task clears the conversation
+- Settings: Fetch models hits `openrouter.ai/api/v1/models` and lists results; Test connection verifies the saved key; Save provider persists role models to `axiom.providers` (key stays in SecretStorage)
+- LM tools are subscribed with real execute fns; ACP stdio attaches when launched with `--acp`
+- Icons regenerated bolder for 16px legibility
+
 ## 0.1.0 - Chat UI overhaul (Kilo-inspired)
 - Rebuilt Axiom Chat webview: sticky top bar, welcome empty state with starters, message bubbles with minimal markdown, bottom prompt dock with focus ring (Enter to send, Shift+Enter newline)
 - Chat, settings, debug, and diff views now follow VS Code theme variables — no hardcoded colors, automatic light/dark support

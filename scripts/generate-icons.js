@@ -19,7 +19,7 @@ const ROOT = path.join(__dirname, '..');
 /** @type {Params} */
 const PARAMS = {
   stroke: '#FFFFFF',
-  strokeWidth: 1.6,
+  strokeWidth: 2,
   cornerRadius: 3.5,
   accent: '#C80000',
   background: '#1A1A1A',

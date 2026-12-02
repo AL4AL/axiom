@@ -2,7 +2,7 @@
   "name": "axiom",
   "displayName": "Axiom",
   "description": "Native AI coding agent \u2014 built from first principles, zero dependencies",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "sajjad",
   "engines": {
     "vscode": "^1.80.0"
@@ -108,6 +108,16 @@
         "command": "axiom.showLogs",
         "title": "Axiom: Show Logs",
         "icon": { "light": "media/chat-light.svg", "dark": "media/chat-dark.svg" }
+      },
+      {
+        "command": "axiom.undo",
+        "title": "Axiom: Undo Turn",
+        "icon": { "light": "media/createCheckpoint-light.svg", "dark": "media/createCheckpoint-dark.svg" }
+      },
+      {
+        "command": "axiom.redo",
+        "title": "Axiom: Redo Turn",
+        "icon": { "light": "media/importSession-light.svg", "dark": "media/importSession-dark.svg" }
       }
     ],
     "configuration": {
@@ -161,6 +171,17 @@
               "maximum": 100,
               "description": "0-100. Null=system default. Applied only where the player supports it (macOS afplay)."
             }
+          }
+        },
+        "axiom.providers": {
+          "type": "object",
+          "description": "Role model mapping (API key lives in SecretStorage, not settings).",
+          "properties": {
+            "thinkerModel": { "type": "string", "default": "gpt-4o-mini", "description": "Thinker role model id." },
+            "doerModel": { "type": "string", "default": "gpt-4o-mini", "description": "Doer role model id." },
+            "reviewerModel": { "type": "string", "default": "gpt-4o-mini", "description": "Reviewer role model id." },
+            "searchMode": { "type": "string", "default": "provider_executed", "description": "Web search mode." },
+            "cacheTtl": { "type": "string", "default": "5m", "description": "Cache TTL (5m/30m/1h/12h)." }
           }
         },
         "axiom.webSearch": {
