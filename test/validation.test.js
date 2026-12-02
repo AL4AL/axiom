@@ -146,3 +146,44 @@ describe('Context shaping and project rules', () => {
     assert.match(rules.instructions, /Be brief/);
   });
 });
+
+describe('Icons (parametric specs) and logging', () => {
+  it('manifest icon sizes + command/activity svg exist', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const root = path.join(__dirname, '..');
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    assert.equal(manifest.icon, 'images/icon.png');
+    assert.ok(manifest.galleryBanner.color);
+    for (const rel of ['images/icon.png', 'images/icon-128.png', 'media/activity-dark.svg']) {
+      assert.ok(fs.existsSync(path.join(root, rel)), rel);
+    }
+    for (const cmd of manifest.contributes.commands) {
+      assert.ok(cmd.icon?.dark, cmd.command);
+      assert.ok(fs.existsSync(path.join(root, cmd.icon.dark)), cmd.icon.dark);
+    }
+    assert.ok(manifest.contributes.viewsContainers.activitybar[0].icon);
+  });
+  it('logger writes via LogOutputChannel then appendLine fallback', () => {
+    const { createAxiomLogger } = require('../apps/vscode/src/logger');
+    /** @type {Array<string>} */
+    const got = [];
+    let captured = '';
+    const fakeWindow = {
+      createOutputChannel: (/** @type {string} */ name, /** @type {unknown} */ opts) => {
+        captured = `${name}:${JSON.stringify(opts)}`;
+        const ch = {
+          info: (/** @type {string} */ m) => got.push(`info:${m}`),
+          appendLine: (/** @type {string} */ m) => got.push(`line:${m}`),
+          show: () => {},
+          dispose: () => {},
+        };
+        return ch;
+      },
+    };
+    const log = createAxiomLogger(/** @type {any} */ (fakeWindow), { channelName: 'Axiom' });
+    log.info('hi');
+    assert.ok(captured.includes('log'));
+    assert.ok(got.some((g) => g.includes('hi')));
+  });
+});
