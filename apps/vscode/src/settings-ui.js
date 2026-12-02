@@ -95,25 +95,32 @@ function renderSoundsForm(raw, nonce) {
  * Guided provider setup form (SecretStorage, model fetch, role mapping,
  * web search, caching). Pure HTML, nonce-CSP, no inline handlers.
  * API keys are never rendered or persisted to globalState.
+ * The script reuses the `vscode` API handle from the sounds script —
+ * calling acquireVsCodeApi() twice in one webview throws in the host.
  * @param {string} nonce - CSP nonce for the inline script/style.
+ * @param {{thinkerModel?: string, doerModel?: string, searchMode?: string, cacheTtl?: string}} [providers] - Current saved mapping.
  * @returns {string} HTML fragment.
  */
-function renderProvidersForm(nonce) {
+function renderProvidersForm(nonce, providers) {
+  const thinker = providers?.thinkerModel ?? '';
+  const doer = providers?.doerModel ?? '';
+  const searchMode = providers?.searchMode ?? 'provider_executed';
+  const cacheTtl = providers?.cacheTtl ?? '5m';
   const lines = [
     '<section class="card">',
     '<h2>Provider setup</h2>',
     '<p class="hint">API key is stored in SecretStorage only — never in settings or logs.</p>',
-    '<label class="field">API key <input type="password" id="apiKey" autocomplete="off" spellcheck="false"></label>',
-    '<label class="field">Think role model <input type="text" id="thinkerModel" placeholder="e.g. anthropic/claude-sonnet-4"></label>',
-    '<label class="field">Do role model <input type="text" id="doerModel" placeholder="e.g. anthropic/claude-haiku"></label>',
-    '<label class="field">Web search mode <select id="searchMode"><option>provider_executed</option><option>local_fallback</option></select></label>',
-    '<label class="field">Cache TTL <select id="cacheTtl"><option>5m</option><option>1h</option><option>30m</option><option>12h</option></select></label>',
+    '<label class="field">API key <input type="password" id="apiKey" autocomplete="off" spellcheck="false" placeholder="sk-or-…"></label>',
+    `<label class="field">Think role model <input type="text" id="thinkerModel" value="${thinker}" placeholder="e.g. openai/gpt-4o"></label>`,
+    `<label class="field">Do role model <input type="text" id="doerModel" value="${doer}" placeholder="e.g. openai/gpt-4o-mini"></label>`,
+    `<label class="field">Web search mode <select id="searchMode"><option${searchMode === 'provider_executed' ? ' selected' : ''}>provider_executed</option><option${searchMode === 'local_fallback' ? ' selected' : ''}>local_fallback</option></select></label>`,
+    `<label class="field">Cache TTL <select id="cacheTtl">${['5m', '1h', '30m', '12h'].map((ttl) => `<option${ttl === cacheTtl ? ' selected' : ''}>${ttl}</option>`).join('')}</select></label>`,
     '<div class="actions"><button id="fetchModels" class="secondary">Fetch models</button> <button id="testConn" class="secondary">Test connection</button> <button id="saveProvider">Save provider</button></div>',
     '<ul id="models" class="models"></ul>',
-    `</section><script nonce="${nonce}">const vscode2 = acquireVsCodeApi();`,
-    'document.getElementById("fetchModels").addEventListener("click",()=>vscode2.postMessage({type:"fetchModels"}));',
-    'document.getElementById("testConn").addEventListener("click",()=>vscode2.postMessage({type:"testConnection"}));',
-    'document.getElementById("saveProvider").addEventListener("click",()=>vscode2.postMessage({type:"saveProvider",value:{apiKey:document.getElementById("apiKey").value,thinkerModel:document.getElementById("thinkerModel").value,doerModel:document.getElementById("doerModel").value,searchMode:document.getElementById("searchMode").value,cacheTtl:document.getElementById("cacheTtl").value}}));',
+    `</section><script nonce="${nonce}">`,
+    'document.getElementById("fetchModels").addEventListener("click",()=>vscode.postMessage({type:"fetchModels"}));',
+    'document.getElementById("testConn").addEventListener("click",()=>vscode.postMessage({type:"testConnection"}));',
+    'document.getElementById("saveProvider").addEventListener("click",()=>vscode.postMessage({type:"saveProvider",value:{apiKey:document.getElementById("apiKey").value,thinkerModel:document.getElementById("thinkerModel").value,doerModel:document.getElementById("doerModel").value,searchMode:document.getElementById("searchMode").value,cacheTtl:document.getElementById("cacheTtl").value}}));',
     'window.addEventListener("message",e=>{const d=e.data||{};if(d.type!=="models")return;',
     'const list=document.getElementById("models");list.replaceChildren();',
     '(d.models||[]).slice(0,50).forEach(m=>{const li=document.createElement("li");li.textContent=m;list.append(li)});});',
@@ -146,12 +153,13 @@ async function fetchModels(context) {
  * Registers the sounds panel command. `vscode` is required lazily so this
  * module stays importable and unit-testable outside the extension host.
  * @param {vscode.ExtensionContext} _context
- * @param {{readConfig?: Function}} [helpers]
+ * @param {{readConfig?: Function, readProvidersConfig?: Function}} [helpers]
  * @returns {vscode.Disposable} For context.subscriptions.
  */
 function registerSettingsUi(_context, helpers) {
   const vscode = require('vscode');
   const readConfig = helpers?.readConfig ?? (() => ({}));
+  const readProvidersConfig = helpers?.readProvidersConfig ?? (() => ({}));
   const command = vscode.commands.registerCommand('axiom.openSettingsUi', () => {
     const nonce = crypto.randomBytes(16).toString('base64');
     const panel = vscode.window.createWebviewPanel(
@@ -161,14 +169,14 @@ function registerSettingsUi(_context, helpers) {
       { enableScripts: true, retainContextWhenHidden: true }
     );
     const base = renderSoundsForm(readConfig(), nonce);
-    const providers = renderProvidersForm(nonce);
+    const providers = renderProvidersForm(nonce, readProvidersConfig());
     panel.webview.html = base.replace('</body></html>', `${providers}</body></html>`);
     panel.webview.onDidReceiveMessage((message) => {
       if (message?.type === 'test') core.playSound('complete', readConfig());
       if (message?.type === 'save') {
         vscode.workspace
-          .getConfiguration('axiom.sounds')
-          .update(message.value, vscode.ConfigurationTarget.Global);
+          .getConfiguration('axiom')
+          .update('sounds', message.value, vscode.ConfigurationTarget.Global);
       }
       if (message?.type === 'saveProvider') void saveProvider(_context, message.value);
       if (message?.type === 'fetchModels')

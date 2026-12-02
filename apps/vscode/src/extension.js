@@ -189,7 +189,10 @@ function activate(context) {
   registerFeatureCommands(context, { provider: chatProvider, badge, stacks, chat });
   registerBasicCommands(context);
   context.subscriptions.push(
-    settingsUi.registerSettingsUi(context, { readConfig: readSoundsConfig })
+    settingsUi.registerSettingsUi(context, {
+      readConfig: readSoundsConfig,
+      readProvidersConfig,
+    })
   );
   wireAdapters(context, executors);
 }
@@ -215,7 +218,7 @@ function registerBasicCommands(context) {
   );
   context.subscriptions.push(
     vscode.commands.registerCommand('axiom.openSettings', () => {
-      vscode.commands.executeCommand('workbench.action.openSettings', 'axiom');
+      vscode.commands.executeCommand('axiom.openSettingsUi');
     })
   );
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1 - Settings as a real form (no JSON)
+- `Axiom: Open Settings` and `Axiom: Settings` both open the custom Axiom Settings panel (sounds + provider form) instead of dumping the user into raw JSON settings
+- Provider form script no longer calls `acquireVsCodeApi()` twice (which threw and killed the buttons); model fields are pre-filled from saved `axiom.providers`
+- Fixed sounds save writing to the wrong config section (now `axiom > sounds`)
+
 ## 0.2.0 - Engine actually wired (no more stubs)
 - Single native header: removed the duplicate in-webview top bar, keeping the `view/title` toolbar (new task / settings / logs) as the only buttons
 - Chat now runs the real turn loop: AgentRuntime + role router + streaming fetch (new `packages/llm/stream.js`) with approval gate, in-memory shaped history, and cost/snapshot hooks

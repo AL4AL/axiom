@@ -1,6 +1,6 @@
 {
   "name": "axiom-vsc-adapter",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "VS Code extension adapter for Axiom (extension host entry point only).",
   "license": "MIT",
   "dependencies": {}
