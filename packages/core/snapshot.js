@@ -14,43 +14,67 @@
 
 /**
  * @param {SnapshotOptions} options
+ * @param {string[]} args
+ * @returns {Promise<SpawnResult>}
+ */
+function buildRun(options, args) {
+  return options.spawnFn('git', args, { cwd: options.cwd });
+}
+
+/**
+ * @param {SnapshotOptions} options
+ * @param {{message?: string}} [opts]
+ * @returns {Promise<string>}
+ */
+async function buildTrack(options, opts) {
+  const message = opts?.message ?? 'axiom snapshot';
+  await buildRun(options, ['add', '-A']);
+  const writeTree = await buildRun(options, ['write-tree']);
+  const hash = writeTree.stdout.trim();
+  await buildRun(options, ['commit-tree', hash, '-m', message]).catch(() => undefined);
+  return hash;
+}
+
+/**
+ * @param {SnapshotOptions} options
+ * @param {{files?: string[], hash?: string}} patches
+ * @returns {Promise<{ok: boolean, files: string[]}>}
+ */
+async function buildRevert(options, patches) {
+  const files = patches.files ?? [];
+  if (patches.hash) {
+    await buildRun(options, ['checkout', patches.hash, '--', ...files]);
+  } else {
+    await buildRun(options, ['checkout', '--', ...files]);
+  }
+  return { ok: true, files };
+}
+
+/**
+ * @param {SnapshotOptions} options
  * @returns {{track: Function, restore: Function, diff: Function, patch: Function, revert: Function}}
  */
 function createSnapshotService(options) {
-  const spawnFn = options.spawnFn;
-  const cwd = options.cwd;
-  /**
-   * @param {string[]} args
-   * @returns {Promise<SpawnResult>}
-   */
-  function run(args) {
-    return spawnFn('git', args, { cwd });
-  }
   /**
    * @param {{message?: string}} [opts]
    * @returns {Promise<string>}
    */
   async function track(opts) {
-    const message = opts?.message ?? 'axiom snapshot';
-    await run(['add', '-A']);
-    const writeTree = await run(['write-tree']);
-    const hash = writeTree.stdout.trim();
-    await run(['commit-tree', hash, '-m', message]).catch(() => undefined);
-    return hash;
+    return buildTrack(options, opts);
   }
   /**
    * @param {string} hash
    * @returns {Promise<void>}
    */
   async function restore(hash) {
-    await run(['read-tree', '-u', '--reset', hash]);
+    await buildRun(options, ['read-tree', '-u', '--reset', hash]);
   }
   /**
    * @param {string} hash
    * @returns {Promise<string>}
    */
   async function diff(hash) {
-    const result = await run(['diff', hash]);
+    const result = await buildRun(options, ['diff', hash]);
     return result.stdout;
   }
   /**
@@ -58,7 +82,7 @@ function createSnapshotService(options) {
    * @returns {Promise<string[]>}
    */
   async function patch(hash) {
-    const result = await run(['diff', '--name-only', '-z', hash]);
+    const result = await buildRun(options, ['diff', '--name-only', '-z', hash]);
     return result.stdout.split('\0').filter((entry) => entry.length > 0);
   }
   /**
@@ -66,13 +90,7 @@ function createSnapshotService(options) {
    * @returns {Promise<{ok: boolean, files: string[]}>}
    */
   async function revert(patches) {
-    const files = patches.files ?? [];
-    if (patches.hash) {
-      await run(['checkout', patches.hash, '--', ...files]);
-    } else {
-      await run(['checkout', '--', ...files]);
-    }
-    return { ok: true, files };
+    return buildRevert(options, patches);
   }
   return { track, restore, diff, patch, revert };
 }

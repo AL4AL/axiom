@@ -9,6 +9,61 @@
  */
 
 /**
+ * @param {Map<string, AgentRecord>} agents
+ * @param {string} fromAgentId
+ * @param {string} toAgentId
+ * @param {string} message
+ * @returns {{ok: boolean, error?: string, hint?: string, liveAgentIds?: string[]}}
+ */
+function buildRouteMessage(agents, fromAgentId, toAgentId, message) {
+  const target = agents.get(toAgentId);
+  if (!target) {
+    const liveAgentIds = [...agents.keys()];
+    return {
+      ok: false,
+      error: `unknown-agent:${toAgentId}`,
+      hint: 'Use spawn_agent to create it.',
+      liveAgentIds,
+    };
+  }
+  target.inbox.push({ from: fromAgentId, message });
+  return { ok: true };
+}
+
+/**
+ * @param {Map<string, AgentRecord>} agents
+ * @returns {AgentRecord[]}
+ */
+function buildList(agents) {
+  return [...agents.values()];
+}
+
+/**
+ * @param {Map<string, AgentRecord>} agents
+ * @param {string} fromAgentId
+ * @param {string} message
+ * @returns {{ok: boolean}}
+ */
+function buildBroadcast(agents, fromAgentId, message) {
+  for (const agent of agents.values()) {
+    if (agent.id === fromAgentId) continue;
+    agent.inbox.push({ from: fromAgentId, message });
+  }
+  return { ok: true };
+}
+
+/**
+ * @param {Map<string, AgentRecord>} agents
+ * @param {string} sessionId
+ * @returns {string}
+ */
+function buildRosterText(agents, sessionId) {
+  void sessionId;
+  const lines = buildList(agents).map((agent) => `${agent.id} (${agent.role}, ${agent.status})`);
+  return lines.length > 0 ? `agents alive: ${lines.join(', ')}` : 'agents alive: none';
+}
+
+/**
  * @returns {{register: Function, unregister: Function, get: Function, list: Function, listAgents: Function, routeMessage: Function, drainInbox: Function, send: Function, broadcast: Function, rosterText: Function}}
  */
 function createRegistry() {
@@ -43,7 +98,7 @@ function createRegistry() {
 
   /** @returns {AgentRecord[]} */
   function list() {
-    return [...agents.values()];
+    return buildList(agents);
   }
 
   /**
@@ -53,18 +108,7 @@ function createRegistry() {
    * @returns {{ok: boolean, error?: string, hint?: string, liveAgentIds?: string[]}}
    */
   function routeMessage(fromAgentId, toAgentId, message) {
-    const target = agents.get(toAgentId);
-    if (!target) {
-      const liveAgentIds = [...agents.keys()];
-      return {
-        ok: false,
-        error: `unknown-agent:${toAgentId}`,
-        hint: 'Use spawn_agent to create it.',
-        liveAgentIds,
-      };
-    }
-    target.inbox.push({ from: fromAgentId, message });
-    return { ok: true };
+    return buildRouteMessage(agents, fromAgentId, toAgentId, message);
   }
 
   /**
@@ -85,11 +129,7 @@ function createRegistry() {
    * @returns {{ok: boolean}}
    */
   function broadcast(fromAgentId, message) {
-    for (const agent of agents.values()) {
-      if (agent.id === fromAgentId) continue;
-      agent.inbox.push({ from: fromAgentId, message });
-    }
-    return { ok: true };
+    return buildBroadcast(agents, fromAgentId, message);
   }
 
   /**
@@ -97,9 +137,7 @@ function createRegistry() {
    * @returns {string}
    */
   function rosterText(sessionId) {
-    void sessionId;
-    const lines = list().map((agent) => `${agent.id} (${agent.role}, ${agent.status})`);
-    return lines.length > 0 ? `agents alive: ${lines.join(', ')}` : 'agents alive: none';
+    return buildRosterText(agents, sessionId);
   }
 
   return {

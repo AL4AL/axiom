@@ -45,6 +45,32 @@ function buildChatHtml(options) {
 }
 
 /**
+ * @param {{vscode?: any, viewId?: string, onChat?: Function, onAttach?: Function}} deps
+ * @param {{type?: string, text?: string}} msg
+ * @returns {Promise<void>}
+ */
+async function buildHandleMessage(deps, msg) {
+  if (msg?.type === 'chat' || msg?.type === 'send') {
+    if (typeof deps?.onChat === 'function') await deps.onChat(msg.text ?? '');
+  }
+  if (msg?.type === 'attach') {
+    if (typeof deps?.onAttach === 'function') await deps.onAttach();
+  }
+}
+
+/**
+ * @param {object|null} currentView
+ * @param {object} message
+ * @returns {Promise<boolean>}
+ */
+async function buildPostMessage(currentView, message) {
+  if (!currentView) return false;
+  return /** @type {{webview: {postMessage: Function}}} */ (
+    /** @type {unknown} */ (currentView)
+  ).webview.postMessage(message);
+}
+
+/**
  * Creates the webview provider for a sidebar view.
  * @param {{vscode?: any, viewId?: string, onChat?: Function, onAttach?: Function}} deps - Provider deps.
  * @returns {{viewId: string, getHtml: Function, postMessage: Function, handleMessage: Function, resolveWebviewView: Function}} Provider.
@@ -83,10 +109,7 @@ function createWebviewProvider(deps) {
      * @returns {Promise<boolean>} True when delivered.
      */
     async postMessage(message) {
-      if (!currentView) return false;
-      return /** @type {{webview: {postMessage: Function}}} */ (
-        /** @type {unknown} */ (currentView)
-      ).webview.postMessage(message);
+      return buildPostMessage(currentView, message);
     },
     /**
      * Routes an incoming webview message (chat/send/attach).
@@ -94,12 +117,7 @@ function createWebviewProvider(deps) {
      * @returns {Promise<void>} Handler outcome.
      */
     async handleMessage(msg) {
-      if (msg?.type === 'chat' || msg?.type === 'send') {
-        if (typeof deps?.onChat === 'function') await deps.onChat(msg.text ?? '');
-      }
-      if (msg?.type === 'attach') {
-        if (typeof deps?.onAttach === 'function') await deps.onAttach();
-      }
+      return buildHandleMessage(deps ?? {}, msg);
     },
   };
   return provider;

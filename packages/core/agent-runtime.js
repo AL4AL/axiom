@@ -15,6 +15,101 @@ const sounds = require('./sounds');
  */
 
 /**
+ * @param {LoopState} loop
+ * @param {object|undefined} soundsConfig
+ * @param {object|undefined} deps
+ * @returns {boolean}
+ */
+function buildComplete(loop, soundsConfig, deps) {
+  loop.state.status = 'idle';
+  return sounds.playSound('complete', soundsConfig, deps);
+}
+
+/**
+ * @param {LoopState} loop
+ * @param {object|undefined} soundsConfig
+ * @param {object|undefined} deps
+ * @returns {boolean}
+ */
+function buildFail(loop, soundsConfig, deps) {
+  loop.state.status = 'interrupted';
+  return sounds.playSound('error', soundsConfig, deps);
+}
+
+/**
+ * @param {LoopState} loop
+ * @param {object} message
+ * @param {boolean} isSteer
+ * @returns {{ok: boolean}}
+ */
+function buildEnqueue(loop, message, isSteer) {
+  if (isSteer) {
+    loop.steerQueue.push(message);
+    loop.steerRequested = true;
+  } else {
+    loop.messageQueue.push(message);
+  }
+  return { ok: true };
+}
+
+/**
+ * @param {object} config
+ * @param {Ports} registry
+ * @param {Ports} contextManager
+ * @param {object} turnInput
+ * @returns {{role: string, history: Array<object>, tools: string[], budget: object}}
+ */
+function buildPrepareTurn(config, registry, contextManager, turnInput) {
+  const configId = /** @type {string} */ (
+    /** @type {Record<string, unknown>} */ (config).id ?? 'agent-1'
+  );
+  const inboxMessages = registry.drainInbox ? registry.drainInbox(configId) : [];
+  const shaped = contextManager.shape ? contextManager.shape([], turnInput) : [];
+  const history = [...shaped, ...inboxMessages];
+  const roster = registry.rosterText ? [{ role: 'system', content: registry.rosterText() }] : [];
+  const tools = /** @type {string[]} */ (
+    /** @type {Record<string, unknown>} */ (config).tools ?? []
+  );
+  return {
+    role: /** @type {string} */ (/** @type {Record<string, unknown>} */ (config).role),
+    history: [...history, ...roster],
+    tools,
+    budget: /** @type {Record<string, unknown>} */ (
+      /** @type {Record<string, unknown>} */ (config).budget ?? {}
+    ),
+  };
+}
+
+/**
+ * @param {Ports} approvalGate
+ * @param {Ports} toolExecutor
+ * @param {object} toolCall
+ * @returns {Promise<object>}
+ */
+async function buildExecuteTool(approvalGate, toolExecutor, toolCall) {
+  const gate = approvalGate.request ? await approvalGate.request(toolCall) : { ok: true };
+  if (!gate.ok) return gate;
+  if (toolExecutor && typeof toolExecutor.run === 'function') return toolExecutor.run(toolCall);
+  return { ok: true, result: null };
+}
+
+/**
+ * @param {LoopState} loop
+ * @param {object} modelResult
+ * @returns {object|null}
+ */
+function buildObserve(loop, modelResult) {
+  loop.state.currentTurn += 1;
+  if (
+    modelResult &&
+    Array.isArray(/** @type {Record<string, unknown>} */ (modelResult).toolCalls)
+  ) {
+    return modelResult;
+  }
+  return null;
+}
+
+/**
  * @param {{config?: object, registry?: object, modelRouter?: object, toolExecutor?: object, approvalGate?: object, contextManager?: object, soundsConfig?: object, deps?: object}} [input]
  * @returns {{run: Function, enqueueMessage: Function, prepareTurn: Function, executeTool: Function, complete: Function, fail: Function}}
  */
@@ -39,14 +134,12 @@ function createAgentRuntime(input) {
 
   /** @returns {boolean} */
   function complete() {
-    loop.state.status = 'idle';
-    return sounds.playSound('complete', soundsConfig, deps);
+    return buildComplete(loop, soundsConfig, deps);
   }
 
   /** @returns {boolean} */
   function fail() {
-    loop.state.status = 'interrupted';
-    return sounds.playSound('error', soundsConfig, deps);
+    return buildFail(loop, soundsConfig, deps);
   }
 
   /**
@@ -55,13 +148,7 @@ function createAgentRuntime(input) {
    * @returns {{ok: boolean}}
    */
   function enqueueMessage(message, isSteer) {
-    if (isSteer) {
-      loop.steerQueue.push(message);
-      loop.steerRequested = true;
-    } else {
-      loop.messageQueue.push(message);
-    }
-    return { ok: true };
+    return buildEnqueue(loop, message, isSteer);
   }
 
   /**
@@ -69,24 +156,7 @@ function createAgentRuntime(input) {
    * @returns {{role: string, history: Array<object>, tools: string[], budget: object}}
    */
   function prepareTurn(turnInput) {
-    const configId = /** @type {string} */ (
-      /** @type {Record<string, unknown>} */ (config).id ?? 'agent-1'
-    );
-    const inboxMessages = registry.drainInbox ? registry.drainInbox(configId) : [];
-    const shaped = contextManager.shape ? contextManager.shape([], turnInput) : [];
-    const history = [...shaped, ...inboxMessages];
-    const roster = registry.rosterText ? [{ role: 'system', content: registry.rosterText() }] : [];
-    const tools = /** @type {string[]} */ (
-      /** @type {Record<string, unknown>} */ (config).tools ?? []
-    );
-    return {
-      role: /** @type {string} */ (/** @type {Record<string, unknown>} */ (config).role),
-      history: [...history, ...roster],
-      tools,
-      budget: /** @type {Record<string, unknown>} */ (
-        /** @type {Record<string, unknown>} */ (config).budget ?? {}
-      ),
-    };
+    return buildPrepareTurn(config, registry, contextManager, turnInput);
   }
 
   /**
@@ -94,10 +164,7 @@ function createAgentRuntime(input) {
    * @returns {Promise<object>}
    */
   async function executeTool(toolCall) {
-    const gate = approvalGate.request ? await approvalGate.request(toolCall) : { ok: true };
-    if (!gate.ok) return gate;
-    if (toolExecutor && typeof toolExecutor.run === 'function') return toolExecutor.run(toolCall);
-    return { ok: true, result: null };
+    return buildExecuteTool(approvalGate, toolExecutor, toolCall);
   }
 
   /**
@@ -105,14 +172,7 @@ function createAgentRuntime(input) {
    * @returns {object|null}
    */
   function observe(modelResult) {
-    loop.state.currentTurn += 1;
-    if (
-      modelResult &&
-      Array.isArray(/** @type {Record<string, unknown>} */ (modelResult).toolCalls)
-    ) {
-      return modelResult;
-    }
-    return null;
+    return buildObserve(loop, modelResult);
   }
 
   /**

@@ -9,21 +9,43 @@
  */
 
 /**
+ * @param {AguiEvent[]} events
+ * @param {AguiEvent} event
+ * @returns {AguiEvent}
+ */
+function buildEmit(events, event) {
+  events.push(event);
+  return event;
+}
+
+/**
+ * @param {AguiEvent[]} events
+ * @param {{onEvent?: Function}} options
+ * @returns {number}
+ */
+function buildFlush(events, options) {
+  const pending = events.splice(0);
+  const sink = options?.onEvent;
+  if (typeof sink === 'function') {
+    for (const event of pending) sink(event);
+  }
+  return pending.length;
+}
+
+/**
  * @param {EmitterOptions} [options]
  * @returns {{emit: Function, emitTextDelta: Function, emitToolCall: Function, emitToolResult: Function, emitStatus: Function, buffer: Function, flush: Function}}
  */
 function createAguiEmitter(options) {
   /** @type {AguiEvent[]} */
   const events = [];
-  const sink = options?.onEvent;
 
   /**
    * @param {AguiEvent} event
    * @returns {AguiEvent}
    */
   function emit(event) {
-    events.push(event);
-    return event;
+    return buildEmit(events, event);
   }
 
   /**
@@ -74,11 +96,7 @@ function createAguiEmitter(options) {
    * @returns {number}
    */
   function flush() {
-    const pending = events.splice(0);
-    if (typeof sink === 'function') {
-      for (const event of pending) sink(event);
-    }
-    return pending.length;
+    return buildFlush(events, /** @type {{onEvent?: Function}} */ (options ?? {}));
   }
 
   return { emit, emitTextDelta, emitToolCall, emitToolResult, emitStatus, buffer, flush };
