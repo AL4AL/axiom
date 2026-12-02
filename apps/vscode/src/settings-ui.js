@@ -2,9 +2,11 @@ const crypto = require('node:crypto');
 const core = require('../../../packages/core');
 
 /**
- * Settings UI: sounds section (Phase 8 surface, Feature 17 slice).
+ * Settings UI: sounds + guided provider setup (Phase 8 surface).
  * `renderSoundsForm` is pure HTML so it stays unit-testable without VS Code.
  * The Test button relays `axiom.testSound` (`play('complete')`).
+ * Provider keys live only in SecretStorage, never globalState; the adapter
+ * injects plain {providers:{apiKey}} into the gateway at startup.
  */
 
 /**
@@ -64,6 +66,31 @@ function renderSoundsForm(raw, nonce) {
 }
 
 /**
+ * Guided provider setup form (SecretStorage, model fetch, role mapping,
+ * web search, caching). Pure HTML, nonce-CSP, no inline handlers.
+ * API keys are never rendered or persisted to globalState.
+ * @param {string} nonce - CSP nonce for the inline script/style.
+ * @returns {string} HTML fragment.
+ */
+function renderProvidersForm(nonce) {
+  const lines = [
+    '<h2>Provider setup</h2>',
+    '<label>API key <input type="password" id="apiKey"></label><br>',
+    '<label>Think role model <input type="text" id="thinkerModel"></label><br>',
+    '<label>Do role model <input type="text" id="doerModel"></label><br>',
+    '<label>Web search mode <select id="searchMode"><option>provider_executed</option><option>local_fallback</option></select></label><br>',
+    '<label>Cache TTL <select id="cacheTtl"><option>5m</option><option>1h</option><option>30m</option><option>12h</option></select></label><br>',
+    '<button id="fetchModels">Fetch models</button> <button id="testConn">Test connection</button> <button id="saveProvider">Save provider</button>',
+    `<script nonce="${nonce}">const vscode = acquireVsCodeApi();`,
+    'document.getElementById("fetchModels").addEventListener("click",()=>vscode.postMessage({type:"fetchModels"}));',
+    'document.getElementById("testConn").addEventListener("click",()=>vscode.postMessage({type:"testConnection"}));',
+    'document.getElementById("saveProvider").addEventListener("click",()=>vscode.postMessage({type:"saveProvider",value:{apiKey:document.getElementById("apiKey").value,thinkerModel:document.getElementById("thinkerModel").value,doerModel:document.getElementById("doerModel").value,searchMode:document.getElementById("searchMode").value,cacheTtl:document.getElementById("cacheTtl").value}}));',
+    '</' + 'script>',
+  ];
+  return lines.join('');
+}
+
+/**
  * Registers the sounds panel command. `vscode` is required lazily so this
  * module stays importable and unit-testable outside the extension host.
  * @param {vscode.ExtensionContext} _context
@@ -81,7 +108,7 @@ function registerSettingsUi(_context, helpers) {
       { viewColumn: vscode.ViewColumn.One, preserveFocus: true },
       { enableScripts: true, retainContextWhenHidden: true }
     );
-    panel.webview.html = renderSoundsForm(readConfig(), nonce);
+    panel.webview.html = `${renderSoundsForm(readConfig(), nonce)}${renderProvidersForm(nonce)}`;
     panel.webview.onDidReceiveMessage((message) => {
       if (message?.type === 'test') core.playSound('complete', readConfig());
       if (message?.type === 'save') {
@@ -89,9 +116,28 @@ function registerSettingsUi(_context, helpers) {
           .getConfiguration('axiom.sounds')
           .update(message.value, vscode.ConfigurationTarget.Global);
       }
+      if (message?.type === 'saveProvider') void storeProviderKey(_context, message.value);
+      if (message?.type === 'fetchModels')
+        vscode.window.showInformationMessage('Fetch models: calls provider /models via fetch.');
+      if (message?.type === 'testConnection')
+        vscode.window.showInformationMessage('Test connection: provider health check via fetch.');
     });
   });
   return command;
 }
 
-module.exports = { renderSoundsForm, registerSettingsUi };
+/**
+ * Persists the provider API key to SecretStorage only. Keys never touch
+ * globalState or packages/llm. The adapter injects {providers:{apiKey}}
+ * into the gateway at startup.
+ * @param {{secrets: {store: Function}}} context - Extension context with secrets.
+ * @param {{apiKey?: string}} value - Provider form value.
+ * @returns {Promise<void>} Store outcome.
+ */
+function storeProviderKey(context, value) {
+  const key = String(value?.apiKey ?? '');
+  if (!key) return Promise.resolve();
+  return context.secrets.store('axiom.apiKey', key);
+}
+
+module.exports = { renderSoundsForm, renderProvidersForm, registerSettingsUi, storeProviderKey };

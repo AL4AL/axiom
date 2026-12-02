@@ -1,19 +1,52 @@
 {
   "name": "axiom",
   "displayName": "Axiom",
-  "description": "Native AI coding agent — built from first principles, zero dependencies",
+  "description": "Native AI coding agent \u2014 built from first principles, zero dependencies",
   "version": "0.0.1",
   "publisher": "sajjad",
-  "engines": { "vscode": "^1.80.0" },
+  "engines": {
+    "vscode": "^1.80.0"
+  },
   "main": "./apps/vscode/src/extension.js",
   "activationEvents": [],
   "contributes": {
     "commands": [
-      { "command": "axiom.helloWorld", "title": "Axiom: Hello World" },
-      { "command": "axiom.newTask", "title": "Axiom: New Task" },
-      { "command": "axiom.openSettings", "title": "Axiom: Open Settings" },
-      { "command": "axiom.testSound", "title": "Axiom: Test Sound" },
-      { "command": "axiom.openSettingsUi", "title": "Axiom: Open Sound Settings" }
+      {
+        "command": "axiom.helloWorld",
+        "title": "Axiom: Hello World"
+      },
+      {
+        "command": "axiom.newTask",
+        "title": "Axiom: New Task"
+      },
+      {
+        "command": "axiom.openSettings",
+        "title": "Axiom: Open Settings"
+      },
+      {
+        "command": "axiom.testSound",
+        "title": "Axiom: Test Sound"
+      },
+      {
+        "command": "axiom.openSettingsUi",
+        "title": "Axiom: Open Sound Settings"
+      },
+      {
+        "command": "axiom.costReport",
+        "title": "Axiom: Cost Report"
+      },
+      {
+        "command": "axiom.exportSession",
+        "title": "Axiom: Export Session"
+      },
+      {
+        "command": "axiom.importSession",
+        "title": "Axiom: Import Session"
+      },
+      {
+        "command": "axiom.createCheckpoint",
+        "title": "Axiom: Create Checkpoint"
+      }
     ],
     "configuration": {
       "title": "Axiom",
@@ -21,13 +54,1146 @@
         "axiom.sounds": {
           "type": "object",
           "properties": {
-            "enabled": { "type": "boolean", "default": true, "description": "Master switch for all sounds. False silences everything." },
-            "onComplete": { "type": "boolean", "default": true, "description": "Play when agent finishes and goes idle (task done)." },
-            "onNeedsYou": { "type": "boolean", "default": true, "description": "Play when agent is blocked waiting for you (approval, ask_user, plan_exit)." },
-            "onError": { "type": "boolean", "default": true, "description": "Play when agent parks/interrupts (stuck, terminal failure, tool crash) and needs attention." },
-            "onBatchComplete": { "type": "boolean", "default": true, "description": "Play when an OpenRouter batch finishes and results are ready." },
-            "cooldownMs": { "type": ["integer", "null"], "default": 1000, "minimum": 0, "maximum": 30000, "description": "Min ms between two sounds. Null=no cooldown. Prevents approval+complete double-chime." },
-            "volume": { "type": ["integer", "null"], "default": 50, "minimum": 0, "maximum": 100, "description": "0-100. Null=system default. Applied only where the player supports it (macOS afplay)." }
+            "enabled": {
+              "type": "boolean",
+              "default": true,
+              "description": "Master switch for all sounds. False silences everything."
+            },
+            "onComplete": {
+              "type": "boolean",
+              "default": true,
+              "description": "Play when agent finishes and goes idle (task done)."
+            },
+            "onNeedsYou": {
+              "type": "boolean",
+              "default": true,
+              "description": "Play when agent is blocked waiting for you (approval, ask_user, plan_exit)."
+            },
+            "onError": {
+              "type": "boolean",
+              "default": true,
+              "description": "Play when agent parks/interrupts (stuck, terminal failure, tool crash) and needs attention."
+            },
+            "onBatchComplete": {
+              "type": "boolean",
+              "default": true,
+              "description": "Play when an OpenRouter batch finishes and results are ready."
+            },
+            "cooldownMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": 1000,
+              "minimum": 0,
+              "maximum": 30000,
+              "description": "Min ms between two sounds. Null=no cooldown. Prevents approval+complete double-chime."
+            },
+            "volume": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": 50,
+              "minimum": 0,
+              "maximum": 100,
+              "description": "0-100. Null=system default. Applied only where the player supports it (macOS afplay)."
+            }
+          }
+        },
+        "axiom.webSearch": {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "provider_executed",
+                "local_fallback"
+              ],
+              "default": "provider_executed",
+              "description": "Provider-executed uses model's native web search (OpenRouter plugin, Perplexity). Local fallback uses Brave/DuckDuckGo."
+            },
+            "providerExecuted": {
+              "type": "object",
+              "properties": {
+                "openrouter": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean",
+                      "default": true
+                    },
+                    "engine": {
+                      "type": "string",
+                      "enum": [
+                        "native",
+                        "exa",
+                        "parallel",
+                        "perplexity",
+                        "auto"
+                      ],
+                      "default": "auto"
+                    },
+                    "maxResults": {
+                      "type": "integer",
+                      "default": 10,
+                      "minimum": 1,
+                      "maximum": 25
+                    }
+                  }
+                },
+                "perplexity": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean",
+                      "default": true
+                    },
+                    "model": {
+                      "type": "string",
+                      "default": "sonar-pro"
+                    }
+                  }
+                }
+              }
+            },
+            "localFallback": {
+              "type": "object",
+              "properties": {
+                "provider": {
+                  "type": "string",
+                  "enum": [
+                    "auto",
+                    "brave",
+                    "duckduckgo"
+                  ],
+                  "default": "auto"
+                },
+                "braveApiKey": {
+                  "type": "string",
+                  "format": "password"
+                },
+                "maxResults": {
+                  "type": "integer",
+                  "default": 10,
+                  "minimum": 1,
+                  "maximum": 50
+                }
+              }
+            },
+            "fetchTimeout": {
+              "type": "integer",
+              "default": 15000
+            }
+          }
+        },
+        "axiom.terminal": {
+          "type": "object",
+          "properties": {
+            "enableRtk": {
+              "type": "boolean",
+              "default": true,
+              "description": "If true and `rtk` is found in PATH, Axiom internally prefixes supported commands with `rtk`. Model never sends `rtk` itself; classification uses the underlying command."
+            },
+            "allowedReadOnlyCommands": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": [
+                "ls",
+                "cat",
+                "grep",
+                "rg",
+                "find",
+                "head",
+                "tail",
+                "wc",
+                "diff",
+                "git status",
+                "git log",
+                "git diff"
+              ]
+            }
+          }
+        },
+        "axiom.planStorage": {
+          "type": "object",
+          "properties": {
+            "location": {
+              "type": "string",
+              "enum": [
+                "workspace",
+                "global",
+                "both"
+              ],
+              "default": "workspace",
+              "description": "Where to store plan files. Workspace = .axiom/plans/ (git-tracked). Global = ~/.vscode/axiom/plans/ (shared across windows)."
+            },
+            "autoCreateDirectories": {
+              "type": "boolean",
+              "default": true
+            }
+          }
+        },
+        "axiom.codeMode": {
+          "type": "object",
+          "properties": {
+            "reviewer": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "default": true
+                },
+                "model": {
+                  "type": "string",
+                  "description": "Must support review_feedback tool or structured output with unacceptedItems array"
+                },
+                "feedbackMechanism": {
+                  "type": "string",
+                  "enum": [
+                    "tool_call",
+                    "structured_output"
+                  ],
+                  "default": "tool_call"
+                },
+                "maxRetries": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "default": null,
+                  "minimum": 0,
+                  "maximum": 5,
+                  "description": "Optional bounce cap. Null=reviewer judges. Default off."
+                }
+              }
+            }
+          }
+        },
+        "axiom.debugMode": {
+          "type": "object",
+          "properties": {
+            "logBoxHeight": {
+              "type": "integer",
+              "default": 200,
+              "minimum": 100,
+              "maximum": 500
+            },
+            "interactionGuideEnabled": {
+              "type": "boolean",
+              "default": true
+            },
+            "logSources": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "test_output",
+                  "application_logs",
+                  "build_output",
+                  "manual_repro"
+                ]
+              },
+              "default": [
+                "test_output",
+                "application_logs",
+                "build_output",
+                "manual_repro"
+              ]
+            }
+          }
+        },
+        "axiom.compaction": {
+          "type": "object",
+          "properties": {
+            "maxPercentOfModelWindow": {
+              "type": "number",
+              "default": 0.8,
+              "minimum": 0.1,
+              "maximum": 1.0,
+              "description": "Percentage of model's max context window. Compaction triggers when shaped history exceeds this fraction. User-settable. No absolute token threshold."
+            }
+          }
+        },
+        "axiom.caching": {
+          "type": "object",
+          "properties": {
+            "defaultMode": {
+              "type": "string",
+              "enum": [
+                "auto",
+                "explicit",
+                "none"
+              ],
+              "default": "auto",
+              "description": "Default cache placement mode."
+            },
+            "defaultTtl": {
+              "type": "string",
+              "enum": [
+                "5m",
+                "1h",
+                "30m",
+                "12h"
+              ],
+              "default": "5m",
+              "description": "Default cache TTL."
+            },
+            "perRole": {
+              "type": "object",
+              "properties": {
+                "thinker": {
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "auto",
+                        "explicit",
+                        "none"
+                      ]
+                    },
+                    "ttl": {
+                      "type": "string",
+                      "enum": [
+                        "5m",
+                        "1h",
+                        "30m",
+                        "12h"
+                      ]
+                    }
+                  }
+                },
+                "doer": {
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "auto",
+                        "explicit",
+                        "none"
+                      ]
+                    },
+                    "ttl": {
+                      "type": "string",
+                      "enum": [
+                        "5m",
+                        "1h",
+                        "30m",
+                        "12h"
+                      ]
+                    }
+                  }
+                },
+                "reviewer": {
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "auto",
+                        "explicit",
+                        "none"
+                      ]
+                    },
+                    "ttl": {
+                      "type": "string",
+                      "enum": [
+                        "5m",
+                        "1h",
+                        "30m",
+                        "12h"
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "openRouter": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "default": true
+                }
+              }
+            },
+            "anthropic": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "default": true
+                }
+              }
+            },
+            "openai": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "default": true
+                }
+              }
+            }
+          }
+        },
+        "axiom.batch": {
+          "type": "object",
+          "properties": {
+            "openRouter": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "Enable OpenRouter Batch API for models ending in :batch or -batch"
+                },
+                "pollIntervalMs": {
+                  "type": "integer",
+                  "default": 5000,
+                  "minimum": 1000,
+                  "maximum": 60000,
+                  "description": "Milliseconds between batch status polls"
+                },
+                "autoResume": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "Automatically resume in-flight batches after restart"
+                },
+                "showWaitingStatus": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "Show 'waiting_batch' status in UI during polling"
+                }
+              }
+            }
+          }
+        },
+        "axiom.snapshot": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": true,
+              "description": "Enable git-backed per-turn snapshots for revert/undo"
+            },
+            "timeoutMs": {
+              "type": "integer",
+              "default": 10000,
+              "minimum": 5000,
+              "maximum": 120000,
+              "description": "Timeout for initial snapshot (slow-repo guard)"
+            },
+            "retentionDays": {
+              "type": "integer",
+              "default": 7,
+              "minimum": 1,
+              "maximum": 30,
+              "description": "Days to retain snapshots before pruning"
+            },
+            "maxSizeMB": {
+              "type": "integer",
+              "default": 2048,
+              "minimum": 512,
+              "maximum": 10240,
+              "description": "Max total snapshot size before aggressive pruning"
+            }
+          }
+        },
+        "axiom.indexing": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false,
+              "description": "Enable background codebase indexing for semantic search"
+            },
+            "provider": {
+              "type": "string",
+              "enum": [
+                "openai",
+                "ollama",
+                "local"
+              ],
+              "default": "openai",
+              "description": "Embedding provider"
+            },
+            "model": {
+              "type": "string",
+              "default": "text-embedding-3-small",
+              "description": "Embedding model"
+            },
+            "excludePatterns": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": [
+                "**/node_modules/**",
+                "**/dist/**",
+                "**/build/**",
+                "**/.git/**",
+                "**/coverage/**",
+                "**/*.min.js",
+                "**/*.map"
+              ],
+              "description": "Glob patterns to exclude from indexing"
+            },
+            "chunkSize": {
+              "type": "integer",
+              "default": 800,
+              "minimum": 200,
+              "maximum": 2000,
+              "description": "Target chunk size in tokens"
+            },
+            "chunkOverlap": {
+              "type": "integer",
+              "default": 100,
+              "minimum": 0,
+              "maximum": 500,
+              "description": "Token overlap between chunks"
+            },
+            "vectorDb": {
+              "type": "string",
+              "enum": [
+                "sqlite-vec",
+                "qdrant",
+                "weaviate",
+                "memory"
+              ],
+              "default": "sqlite-vec",
+              "description": "Vector database backend"
+            }
+          }
+        },
+        "axiom.permissions": {
+          "type": "object",
+          "properties": {
+            "defaultAction": {
+              "type": "string",
+              "enum": [
+                "allow",
+                "ask",
+                "deny"
+              ],
+              "default": "ask",
+              "description": "Default permission action for tools not matched by rules"
+            },
+            "rules": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "tool": {
+                    "type": "string",
+                    "description": "Tool name or '*' for all"
+                  },
+                  "paths": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Glob patterns for file paths"
+                  },
+                  "commands": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Exact command strings for run_commands"
+                  },
+                  "modes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "plan",
+                        "code",
+                        "ask",
+                        "debug"
+                      ]
+                    },
+                    "description": "Modes this rule applies to"
+                  },
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "allow",
+                      "ask",
+                      "deny"
+                    ],
+                    "description": "Permission action"
+                  }
+                },
+                "required": [
+                  "action"
+                ]
+              },
+              "default": [],
+              "description": "Permission rules (evaluated in order, first match wins)"
+            },
+            "sessionOverrides": {
+              "type": "object",
+              "description": "Session-specific permission overrides (auto-managed)"
+            }
+          }
+        },
+        "axiom.costs": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": true,
+              "description": "Track token usage and costs"
+            },
+            "sessionBudget": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "default": null,
+              "minimum": 0.1,
+              "maximum": 1000,
+              "description": "Optional max cost per session in USD. Null=off/unlimited (default)."
+            },
+            "sessionBudgetTokens": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "minimum": 1000,
+              "maximum": 2000000,
+              "description": "Optional token budget per session (hard stop). Null=off/unlimited (default)."
+            },
+            "monthlyBudget": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "default": null,
+              "minimum": 1,
+              "maximum": 10000,
+              "description": "Optional monthly cost budget in USD (alert at 80%). Null=off (default)."
+            },
+            "warningThreshold": {
+              "type": "number",
+              "default": 0.8,
+              "minimum": 0.1,
+              "maximum": 1.0,
+              "description": "Fraction of budget at which to show warning (only when budget is set)"
+            },
+            "pricingSource": {
+              "type": "string",
+              "enum": [
+                "openrouter",
+                "models.dev",
+                "static"
+              ],
+              "default": "openrouter",
+              "description": "Source for model pricing data"
+            },
+            "perRoleBudgets": {
+              "type": "object",
+              "properties": {
+                "thinker": {
+                  "type": "object",
+                  "properties": {
+                    "maxTokens": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "Optional token cap. Null=model window."
+                    },
+                    "maxCost": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "Optional cost cap. Null=off."
+                    }
+                  }
+                },
+                "doer": {
+                  "type": "object",
+                  "properties": {
+                    "maxTokens": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "Optional token cap. Null=model window."
+                    },
+                    "maxCost": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "Optional cost cap. Null=off."
+                    }
+                  }
+                },
+                "reviewer": {
+                  "type": "object",
+                  "properties": {
+                    "maxTokens": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "Optional token cap. Null=model window."
+                    },
+                    "maxCost": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "Optional cost cap. Null=off."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "axiom.memory": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false,
+              "description": "Enable cross-session agent memory"
+            },
+            "maxTokens": {
+              "type": "integer",
+              "default": 2000,
+              "minimum": 500,
+              "maximum": 10000,
+              "description": "Token budget for injected memories in system prompt"
+            },
+            "autoExtract": {
+              "type": "boolean",
+              "default": true,
+              "description": "Automatically extract memories after session ends"
+            },
+            "retentionDays": {
+              "type": "integer",
+              "default": 90,
+              "minimum": 7,
+              "maximum": 365,
+              "description": "Days to retain memories before decay"
+            },
+            "types": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "fact",
+                  "pattern",
+                  "context",
+                  "correction"
+                ]
+              },
+              "default": [
+                "fact",
+                "pattern",
+                "context",
+                "correction"
+              ],
+              "description": "Memory types to enable"
+            }
+          }
+        },
+        "axiom.checkpoints": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": true,
+              "description": "Enable manual checkpoints"
+            },
+            "autoOnApproval": {
+              "type": "boolean",
+              "default": true,
+              "description": "Create checkpoint before human approval"
+            },
+            "autoOnRiskyOp": {
+              "type": "boolean",
+              "default": true,
+              "description": "Create checkpoint before risky operations"
+            },
+            "autoOnModeSwitch": {
+              "type": "boolean",
+              "default": false,
+              "description": "Create checkpoint when switching modes"
+            },
+            "maxCheckpoints": {
+              "type": "integer",
+              "default": 50,
+              "minimum": 10,
+              "maximum": 200,
+              "description": "Max checkpoints to retain per project"
+            }
+          }
+        },
+        "axiom.context": {
+          "type": "object",
+          "properties": {
+            "verbatimTurns": {
+              "type": "integer",
+              "default": 5,
+              "minimum": 1,
+              "maximum": 20,
+              "description": "Recent turns kept verbatim (T1)."
+            },
+            "summaryMaxTokens": {
+              "type": "integer",
+              "default": 4096,
+              "minimum": 256,
+              "maximum": 16384,
+              "description": "Max tokens for one older-turns summary (T2)."
+            },
+            "compactionPercent": {
+              "type": "number",
+              "default": 0.8,
+              "minimum": 0.1,
+              "maximum": 1.0,
+              "description": "Global fallback for budget.compaction."
+            },
+            "sendMessageFraction": {
+              "type": "number",
+              "default": 0.1,
+              "minimum": 0.01,
+              "maximum": 0.5,
+              "description": "send_message cap fraction."
+            }
+          }
+        },
+        "axiom.budgets": {
+          "type": "object",
+          "properties": {
+            "maxDepth": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "Optional spawn-depth cap. Null=unlimited."
+            },
+            "maxConcurrentAgents": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "Optional global live-agent cap. Null=unlimited."
+            },
+            "maxTurns": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "Optional turn cap per agent. Null=unlimited."
+            },
+            "maxCost": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "default": null,
+              "description": "Optional cost cap per agent in USD. Null=off."
+            }
+          }
+        },
+        "axiom.tools": {
+          "type": "object",
+          "properties": {
+            "readFiles": {
+              "type": "object",
+              "properties": {
+                "maxLines": {
+                  "type": "integer",
+                  "default": 500,
+                  "minimum": 10,
+                  "maximum": 5000
+                },
+                "maxCharsPerLine": {
+                  "type": "integer",
+                  "default": 2000,
+                  "minimum": 100,
+                  "maximum": 20000
+                },
+                "maxTotalChars": {
+                  "type": "integer",
+                  "default": 50000,
+                  "minimum": 1000,
+                  "maximum": 500000
+                }
+              }
+            },
+            "readArchive": {
+              "type": "object",
+              "properties": {
+                "maxMatches": {
+                  "type": "integer",
+                  "default": 20,
+                  "minimum": 1,
+                  "maximum": 50
+                },
+                "maxChars": {
+                  "type": "integer",
+                  "default": 10000,
+                  "minimum": 1000,
+                  "maximum": 50000
+                }
+              }
+            },
+            "runCommands": {
+              "type": "object",
+              "properties": {
+                "headChars": {
+                  "type": "integer",
+                  "default": 8000,
+                  "minimum": 500,
+                  "maximum": 100000
+                },
+                "tailChars": {
+                  "type": "integer",
+                  "default": 2000,
+                  "minimum": 200,
+                  "maximum": 50000
+                },
+                "timeoutMs": {
+                  "type": "integer",
+                  "default": 30000,
+                  "minimum": 5000,
+                  "maximum": 300000
+                }
+              }
+            },
+            "searchCodebase": {
+              "type": "object",
+              "properties": {
+                "maxMatches": {
+                  "type": "integer",
+                  "default": 20,
+                  "minimum": 1,
+                  "maximum": 200
+                },
+                "snippetChars": {
+                  "type": "integer",
+                  "default": 500,
+                  "minimum": 50,
+                  "maximum": 5000
+                }
+              }
+            },
+            "webFetch": {
+              "type": "object",
+              "properties": {
+                "maxChars": {
+                  "type": "integer",
+                  "default": 10000,
+                  "minimum": 500,
+                  "maximum": 100000
+                },
+                "timeoutMs": {
+                  "type": "integer",
+                  "default": 15000,
+                  "minimum": 5000,
+                  "maximum": 120000
+                }
+              }
+            },
+            "webSearch": {
+              "type": "object",
+              "properties": {
+                "maxResults": {
+                  "type": "integer",
+                  "default": 8,
+                  "minimum": 1,
+                  "maximum": 25
+                }
+              }
+            },
+            "lsp": {
+              "type": "object",
+              "properties": {
+                "maxItems": {
+                  "type": "integer",
+                  "default": 50,
+                  "minimum": 1,
+                  "maximum": 500
+                }
+              }
+            },
+            "getDiagnostics": {
+              "type": "object",
+              "properties": {
+                "maxItems": {
+                  "type": "integer",
+                  "default": 50,
+                  "minimum": 1,
+                  "maximum": 500
+                }
+              }
+            },
+            "repoOverview": {
+              "type": "object",
+              "properties": {
+                "maxLines": {
+                  "type": "integer",
+                  "default": 200,
+                  "minimum": 20,
+                  "maximum": 1000
+                }
+              }
+            }
+          }
+        },
+        "axiom.execution": {
+          "type": "object",
+          "properties": {
+            "providerRetries": {
+              "type": "integer",
+              "default": 2,
+              "minimum": 0,
+              "maximum": 5,
+              "description": "Auto-retries for transient provider errors."
+            },
+            "toolTimeoutMs": {
+              "type": "object",
+              "properties": {
+                "runCommands": {
+                  "type": "integer",
+                  "default": 30000,
+                  "minimum": 5000,
+                  "maximum": 300000
+                },
+                "webFetch": {
+                  "type": "integer",
+                  "default": 15000,
+                  "minimum": 5000,
+                  "maximum": 120000
+                },
+                "readWrite": {
+                  "type": "integer",
+                  "default": 10000,
+                  "minimum": 1000,
+                  "maximum": 120000
+                }
+              }
+            },
+            "textDeltaFlushMs": {
+              "type": "integer",
+              "default": 500,
+              "minimum": 50,
+              "maximum": 5000,
+              "description": "Interval flush for TEXT_DELTA events."
+            },
+            "textDeltaFlushCount": {
+              "type": "integer",
+              "default": 200,
+              "minimum": 10,
+              "maximum": 5000,
+              "description": "Count flush for TEXT_DELTA events."
+            }
+          }
+        },
+        "axiom.attachments": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": true,
+              "description": "Enable media attachments in chat input."
+            },
+            "maxFilesPerMessage": {
+              "type": "integer",
+              "default": 10,
+              "minimum": 1,
+              "maximum": 50
+            },
+            "maxImageBytes": {
+              "type": "integer",
+              "default": 10485760,
+              "minimum": 1048576,
+              "maximum": 52428800,
+              "description": "10 MB default."
+            },
+            "maxMediaBytes": {
+              "type": "integer",
+              "default": 26214400,
+              "minimum": 1048576,
+              "maximum": 104857600,
+              "description": "25 MB default."
+            },
+            "resizeMaxDimension": {
+              "type": "integer",
+              "default": 2048,
+              "minimum": 512,
+              "maximum": 8192,
+              "description": "Image dimension that triggers resize-or-keep prompt."
+            },
+            "resizePromptBytes": {
+              "type": "integer",
+              "default": 5242880,
+              "minimum": 524288,
+              "maximum": 52428800,
+              "description": "5 MB default prompt threshold."
+            }
+          }
+        },
+        "axiom.worktrees": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": true,
+              "description": "Allow spawn_agent worktree:true."
+            },
+            "branchPrefix": {
+              "type": "string",
+              "default": "axiom/"
+            },
+            "autoCleanup": {
+              "type": "boolean",
+              "default": true,
+              "description": "Remove worktree after successful merge."
+            }
+          }
+        },
+        "axiom.terminals": {
+          "type": "object",
+          "properties": {
+            "maxTerminals": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "Optional cap on agent terminals. Null=unlimited (default)."
+            },
+            "defaultTimeoutMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "Fallback when AI omits timeoutMs. Null=run until killed."
+            }
           }
         }
       }
