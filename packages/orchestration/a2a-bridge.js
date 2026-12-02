@@ -29,6 +29,59 @@ function fromA2ATask(msg) {
 }
 
 /**
+ * @param {Record<string, Function>|undefined} registry
+ * @param {Array<Record<string, unknown>>} agents
+ * @param {string|undefined} query
+ * @returns {Array<{agentId: string, role: string}>}
+ */
+function buildDiscover(registry, agents, query) {
+  void registry;
+  /** @type {Array<{agentId: string, role: string}>} */
+  const found = [];
+  for (const agent of agents) {
+    const id = String(agent.id ?? '');
+    const role = String(agent.role ?? '');
+    if (query && !`${id} ${role}`.includes(query)) continue;
+    found.push({ agentId: id, role });
+  }
+  return found;
+}
+
+/**
+ * @param {Record<string, Function>|undefined} registry
+ * @param {string} agentId
+ * @param {Record<string, unknown>} payload
+ * @returns {Promise<{ok: boolean, agentId: string, error?: string}>}
+ */
+async function buildSendTask(registry, agentId, payload) {
+  const task = toA2ATask(agentId, payload);
+  const send = registry?.sendMessage ?? registry?.send ?? registry?.routeMessage;
+  if (typeof send !== 'function') return { ok: false, agentId, error: 'no-registry' };
+  try {
+    const payloadText =
+      typeof task.payload.message === 'string'
+        ? task.payload.message
+        : JSON.stringify(task.payload);
+    const out = registry?.sendMessage
+      ? await send.call(registry, agentId, task.payload)
+      : await send.call(registry, 'a2a', agentId, payloadText);
+    const failed =
+      out && typeof out === 'object' && /** @type {Record<string, unknown>} */ (out).ok === false;
+    if (failed) {
+      const errMsg = /** @type {Record<string, unknown>} */ (out).error ?? 'unknown-agent';
+      return { ok: false, agentId, error: String(errMsg) };
+    }
+    return { ok: true, agentId };
+  } catch (err) {
+    return {
+      ok: false,
+      agentId,
+      error: `send-failed:${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+}
+
+/**
  * Creates an A2A bridge bound to a registry.
  * @param {{registry?: object}} [deps] - Injected registry (list/get/sendMessage variants).
  * @returns {{sendTask: Function, discover: Function}} Bridge with sendTask/discover.
@@ -37,50 +90,24 @@ function createA2ABridge(deps) {
   const registry = /** @type {Record<string, Function>|undefined} */ (
     /** @type {unknown} */ (deps?.registry)
   );
-
   /**
-   * Sends a task to a known agent via the registry.
-   * @param {string} agentId - Target agent id.
-   * @param {Record<string, unknown>} payload - Task payload.
-   * @returns {Promise<{ok: boolean, agentId: string, error?: string}>} Send outcome.
+   * @param {string} agentId
+   * @param {Record<string, unknown>} payload
+   * @returns {Promise<{ok: boolean, agentId: string, error?: string}>}
    */
   async function sendTask(agentId, payload) {
-    const task = toA2ATask(agentId, payload);
-    const send = registry?.sendMessage ?? registry?.send ?? registry?.routeMessage;
-    if (typeof send !== 'function') return { ok: false, agentId, error: 'no-registry' };
-    try {
-      const out = await send.call(registry, agentId, task.payload);
-      void out;
-      return { ok: true, agentId };
-    } catch (err) {
-      return {
-        ok: false,
-        agentId,
-        error: `send-failed:${err instanceof Error ? err.message : String(err)}`,
-      };
-    }
+    return buildSendTask(registry, agentId, payload);
   }
-
   /**
-   * Discovers agents through the registry.
-   * @param {string} [query] - Optional substring filter.
-   * @returns {{agentId: string, role: string}[]} Agent descriptors.
+   * @param {string} [query]
+   * @returns {Array<{agentId: string, role: string}>}
    */
   function discover(query) {
     const list = registry?.list ?? registry?.listAgents;
     if (typeof list !== 'function') return [];
     const agents = /** @type {Array<Record<string, unknown>>} */ (list.call(registry) ?? []);
-    /** @type {Array<{agentId: string, role: string}>} */
-    const found = [];
-    for (const agent of agents) {
-      const id = String(agent.id ?? '');
-      const role = String(agent.role ?? '');
-      if (query && !`${id} ${role}`.includes(query)) continue;
-      found.push({ agentId: id, role });
-    }
-    return found;
+    return buildDiscover(registry, agents, query);
   }
-
   return { sendTask, discover };
 }
 

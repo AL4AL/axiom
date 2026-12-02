@@ -39,66 +39,20 @@ function buildFlush(events, options) {
 function createAguiEmitter(options) {
   /** @type {AguiEvent[]} */
   const events = [];
-
-  /**
-   * @param {AguiEvent} event
-   * @returns {AguiEvent}
-   */
-  function emit(event) {
-    return buildEmit(events, event);
-  }
-
-  /**
-   * @param {string} delta
-   * @param {string|undefined} messageId
-   * @returns {AguiEvent}
-   */
-  function emitTextDelta(delta, messageId) {
-    return emit({ type: 'TEXT_DELTA', delta, messageId: messageId ?? null });
-  }
-
-  /**
-   * @param {string} toolCallId
-   * @param {string} toolName
-   * @param {Record<string, unknown>} args
-   * @returns {AguiEvent}
-   */
-  function emitToolCall(toolCallId, toolName, args) {
-    return emit({ type: 'TOOL_CALL_START', toolCallId, toolName, args });
-  }
-
-  /**
-   * @param {string} toolCallId
-   * @param {unknown} result
-   * @returns {AguiEvent}
-   */
-  function emitToolResult(toolCallId, result) {
-    return emit({ type: 'TOOL_RESULT', toolCallId, result });
-  }
-
-  /**
-   * @param {string} status
-   * @param {string|undefined} message
-   * @returns {AguiEvent}
-   */
-  function emitStatus(status, message) {
-    return emit({ type: 'STATE', status, message: message ?? '' });
-  }
-
-  /**
-   * @returns {AguiEvent[]}
-   */
-  function buffer() {
-    return [...events];
-  }
-
-  /**
-   * @returns {number}
-   */
-  function flush() {
-    return buildFlush(events, /** @type {{onEvent?: Function}} */ (options ?? {}));
-  }
-
+  const emit = (/** @type {AguiEvent} */ event) => buildEmit(events, event);
+  const emitTextDelta = (/** @type {string} */ delta, /** @type {string|undefined} */ messageId) =>
+    emit({ type: 'TEXT_DELTA', delta, messageId: messageId ?? null });
+  const emitToolCall = (
+    /** @type {string} */ toolCallId,
+    /** @type {string} */ toolName,
+    /** @type {Record<string, unknown>} */ args
+  ) => emit({ type: 'TOOL_CALL_START', toolCallId, toolName, args });
+  const emitToolResult = (/** @type {string} */ toolCallId, /** @type {unknown} */ result) =>
+    emit({ type: 'TOOL_RESULT', toolCallId, result });
+  const emitStatus = (/** @type {string} */ status, /** @type {string|undefined} */ message) =>
+    emit({ type: 'STATE', status, message: message ?? '' });
+  const buffer = () => [...events];
+  const flush = () => buildFlush(events, /** @type {{onEvent?: Function}} */ (options ?? {}));
   return { emit, emitTextDelta, emitToolCall, emitToolResult, emitStatus, buffer, flush };
 }
 

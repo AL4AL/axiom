@@ -54,6 +54,19 @@ function buildBroadcast(agents, fromAgentId, message) {
 
 /**
  * @param {Map<string, AgentRecord>} agents
+ * @param {string} agentId
+ * @returns {Array<{from: string, message: string}>}
+ */
+function buildDrainInbox(agents, agentId) {
+  const agent = agents.get(agentId);
+  if (!agent) return [];
+  const drained = [...agent.inbox];
+  agent.inbox = [];
+  return drained;
+}
+
+/**
+ * @param {Map<string, AgentRecord>} agents
  * @param {string} sessionId
  * @returns {string}
  */
@@ -69,77 +82,25 @@ function buildRosterText(agents, sessionId) {
 function createRegistry() {
   /** @type {Map<string, AgentRecord>} */
   const agents = new Map();
-
-  /**
-   * @param {AgentRecord} agent
-   * @returns {{ok: boolean}}
-   */
-  function register(agent) {
+  const register = (/** @type {AgentRecord} */ agent) => {
     agents.set(agent.id, agent);
     return { ok: true };
-  }
-
-  /**
-   * @param {string} agentId
-   * @returns {{ok: boolean}}
-   */
-  function unregister(agentId) {
+  };
+  const unregister = (/** @type {string} */ agentId) => {
     agents.delete(agentId);
     return { ok: true };
-  }
-
-  /**
-   * @param {string} agentId
-   * @returns {AgentRecord|null}
-   */
-  function get(agentId) {
-    return agents.get(agentId) ?? null;
-  }
-
-  /** @returns {AgentRecord[]} */
-  function list() {
-    return buildList(agents);
-  }
-
-  /**
-   * @param {string} fromAgentId
-   * @param {string} toAgentId
-   * @param {string} message
-   * @returns {{ok: boolean, error?: string, hint?: string, liveAgentIds?: string[]}}
-   */
-  function routeMessage(fromAgentId, toAgentId, message) {
-    return buildRouteMessage(agents, fromAgentId, toAgentId, message);
-  }
-
-  /**
-   * @param {string} agentId
-   * @returns {Array<{from: string, message: string}>}
-   */
-  function drainInbox(agentId) {
-    const agent = agents.get(agentId);
-    if (!agent) return [];
-    const drained = [...agent.inbox];
-    agent.inbox = [];
-    return drained;
-  }
-
-  /**
-   * @param {string} fromAgentId
-   * @param {string} message
-   * @returns {{ok: boolean}}
-   */
-  function broadcast(fromAgentId, message) {
-    return buildBroadcast(agents, fromAgentId, message);
-  }
-
-  /**
-   * @param {string} sessionId
-   * @returns {string}
-   */
-  function rosterText(sessionId) {
-    return buildRosterText(agents, sessionId);
-  }
-
+  };
+  const get = (/** @type {string} */ agentId) => agents.get(agentId) ?? null;
+  const list = () => buildList(agents);
+  const routeMessage = (
+    /** @type {string} */ fromAgentId,
+    /** @type {string} */ toAgentId,
+    /** @type {string} */ message
+  ) => buildRouteMessage(agents, fromAgentId, toAgentId, message);
+  const drainInbox = (/** @type {string} */ agentId) => buildDrainInbox(agents, agentId);
+  const broadcast = (/** @type {string} */ fromAgentId, /** @type {string} */ message) =>
+    buildBroadcast(agents, fromAgentId, message);
+  const rosterText = (/** @type {string} */ sessionId) => buildRosterText(agents, sessionId);
   return {
     broadcast,
     drainInbox,
