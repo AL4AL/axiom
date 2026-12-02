@@ -7,45 +7,87 @@
   "engines": {
     "vscode": "^1.80.0"
   },
+  "icon": "images/icon.png",
+  "galleryBanner": { "color": "#1A1A1A", "theme": "dark" },
+  "categories": ["Other", "Machine Learning"],
+  "keywords": ["axiom", "ai", "agent", "coding"],
   "main": "./apps/vscode/src/extension.js",
   "activationEvents": [],
   "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "axiom",
+          "title": "Axiom",
+          "icon": "media/activity-dark.svg"
+        }
+      ]
+    },
+    "views": {
+      "axiom": [
+        {
+          "id": "axiom.chat",
+          "name": "Axiom Chat",
+          "type": "webview",
+          "icon": "media/chat-dark.svg"
+        },
+        {
+          "id": "axiom.debug",
+          "name": "Axiom Debug",
+          "icon": "media/chat-dark.svg"
+        }
+      ]
+    },
     "commands": [
       {
         "command": "axiom.helloWorld",
-        "title": "Axiom: Hello World"
+        "title": "Axiom: Hello World",
+        "icon": { "light": "media/helloWorld-light.svg", "dark": "media/helloWorld-dark.svg" }
       },
       {
         "command": "axiom.newTask",
-        "title": "Axiom: New Task"
+        "title": "Axiom: New Task",
+        "icon": { "light": "media/newTask-light.svg", "dark": "media/newTask-dark.svg" }
       },
       {
         "command": "axiom.openSettings",
-        "title": "Axiom: Open Settings"
+        "title": "Axiom: Open Settings",
+        "icon": { "light": "media/openSettings-light.svg", "dark": "media/openSettings-dark.svg" }
       },
       {
         "command": "axiom.testSound",
-        "title": "Axiom: Test Sound"
+        "title": "Axiom: Test Sound",
+        "icon": { "light": "media/testSound-light.svg", "dark": "media/testSound-dark.svg" }
       },
       {
         "command": "axiom.openSettingsUi",
-        "title": "Axiom: Open Sound Settings"
+        "title": "Axiom: Open Sound Settings",
+        "icon": { "light": "media/openSettingsUi-light.svg", "dark": "media/openSettingsUi-dark.svg" }
       },
       {
         "command": "axiom.costReport",
-        "title": "Axiom: Cost Report"
+        "title": "Axiom: Cost Report",
+        "icon": { "light": "media/costReport-light.svg", "dark": "media/costReport-dark.svg" }
       },
       {
         "command": "axiom.exportSession",
-        "title": "Axiom: Export Session"
+        "title": "Axiom: Export Session",
+        "icon": { "light": "media/exportSession-light.svg", "dark": "media/exportSession-dark.svg" }
       },
       {
         "command": "axiom.importSession",
-        "title": "Axiom: Import Session"
+        "title": "Axiom: Import Session",
+        "icon": { "light": "media/importSession-light.svg", "dark": "media/importSession-dark.svg" }
       },
       {
         "command": "axiom.createCheckpoint",
-        "title": "Axiom: Create Checkpoint"
+        "title": "Axiom: Create Checkpoint",
+        "icon": { "light": "media/createCheckpoint-light.svg", "dark": "media/createCheckpoint-dark.svg" }
+      },
+      {
+        "command": "axiom.showLogs",
+        "title": "Axiom: Show Logs",
+        "icon": { "light": "media/chat-light.svg", "dark": "media/chat-dark.svg" }
       }
     ],
     "configuration": {
