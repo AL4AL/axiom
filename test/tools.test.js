@@ -48,8 +48,10 @@ describe('todo + ask + review', () => {
     const out = askUser.execute({ questions: [{ question: 'Q?', options: ['A', 'B'] }] });
     assert.equal(/** @type {{awaitingUser: boolean}} */ (out.result).awaitingUser, true);
   });
-  it('review_feedback rejects empty', () => {
-    assert.equal(review.execute({ unacceptedItems: [] }).ok, false);
+  it('review_feedback empty approves', () => {
+    const approve = review.execute({ unacceptedItems: [] });
+    assert.equal(approve.ok, true);
+    assert.equal(/** @type {{count: number}} */ (approve.result).count, 0);
     const ok = review.execute({ unacceptedItems: [{ file: 'a.js', line: 1, issue: 'x' }] });
     assert.equal(/** @type {{count: number}} */ (ok.result).count, 1);
   });

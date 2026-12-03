@@ -34,6 +34,15 @@ function chatBaseCss() {
     'pre code{background:transparent;padding:0}',
     '.composer{flex-shrink:0;padding:10px;border-top:1px solid var(--vscode-sideBar-border,var(--vscode-widget-border))}',
     '.model-row{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}',
+    '.model-fetch-status{display:flex;align-items:center;gap:8px;margin:0 2px 8px;color:var(--vscode-descriptionForeground);font-size:11px}',
+    '.model-fetch-message{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.model-fetch-progress{width:64px;height:4px;flex-shrink:0;overflow:hidden;border-radius:4px;background:var(--vscode-widget-border)}',
+    '.model-fetch-progress span{display:block;width:38%;height:100%;background:var(--vscode-progressBar-background,var(--vscode-focusBorder));animation:model-fetch-slide 1.25s ease-in-out infinite}',
+    '.model-fetch-elapsed{flex-shrink:0;font-variant-numeric:tabular-nums}',
+    '.model-fetch-status.complete .model-fetch-progress span{width:100%;animation:none}',
+    '.model-fetch-status.error .model-fetch-progress span{width:0;animation:none}',
+    '.model-fetch-status.idle .model-fetch-progress span{width:0;animation:none}',
+    '@keyframes model-fetch-slide{from{transform:translateX(-110%)}to{transform:translateX(270%)}}',
     '.model-label{font-size:11px;color:var(--vscode-descriptionForeground);text-transform:uppercase;letter-spacing:.05em}',
     '.input-box{display:flex;gap:8px;align-items:flex-end;border:1px solid var(--vscode-input-border,var(--vscode-widget-border));border-radius:8px;background:var(--vscode-input-background);padding:6px 6px 6px 10px}',
     '.input-box:focus-within{box-shadow:0 0 0 1px var(--vscode-focusBorder)}',
@@ -45,7 +54,7 @@ function chatBaseCss() {
     '.send-btn:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:1px}',
     '.hint{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--vscode-descriptionForeground);padding:6px 2px 0}',
     '.status{min-height:1em}',
-    '@media (prefers-reduced-motion:reduce){.messages{scroll-behavior:auto}}',
+    '@media (prefers-reduced-motion:reduce){.messages{scroll-behavior:auto}.model-fetch-progress span{animation:none;width:38%}}',
   ];
   return lines.join('\n');
 }

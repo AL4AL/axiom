@@ -48,6 +48,9 @@ function headLines() {
   const lines = [
     'const picks={};for(const r of roles)picks[r]={btn:$(r+"Btn"),cur:$(r+"Cur"),pop:$(r+"Pop"),search:$(r+"Search"),listEl:$(r+"List")};',
     'let catalog=null,openRole=null,hi=0,visible=[];',
+    'let modelFetchStartedAt=0,modelFetchTimer=0;',
+    'function fetchElapsed(){const secs=Math.max(0,Math.floor((Date.now()-modelFetchStartedAt)/1000));$("model-fetch-elapsed").textContent="Elapsed: "+secs+"s"}',
+    'function setModelFetch(d){const panel=$("model-fetch-status"),message=$("model-fetch-message"),bar=panel.querySelector(".model-fetch-progress"),providers=d.providers||[];panel.hidden=false;panel.classList.remove("complete","error","idle");if(d.active){if(!modelFetchTimer){modelFetchStartedAt=d.startedAt||Date.now();modelFetchTimer=window.setInterval(fetchElapsed,1000)}const names=providers.map(p=>({openrouter:"OpenRouter",llamaCpp:"llama.cpp",ollama:"Ollama"}[p]||p));message.textContent=names.length?"Fetching "+names.join(", ")+" models…":"Checking enabled providers and preparing model lists…";bar.setAttribute("aria-valuetext",message.textContent);fetchElapsed();return}if(modelFetchTimer){window.clearInterval(modelFetchTimer);modelFetchTimer=0}const seconds=Math.max(0,Math.round((d.elapsedMs||Date.now()-modelFetchStartedAt)/1000));$("model-fetch-elapsed").textContent="Elapsed: "+seconds+"s";const count=d.modelCount||0,refreshCount=d.refreshCount||0;panel.classList.add(refreshCount?"complete":providers.length?"error":"idle");message.textContent=refreshCount?"Loaded "+refreshCount+" models in "+seconds+"s.":(providers.length?(count?"Refresh failed in "+seconds+"s. Showing "+count+" cached models; check connection or API key.":"No models loaded in "+seconds+"s. Check provider settings, API key, or connection."):(count?"No provider requests started; showing "+count+" cached models.":"No provider requests started. Check provider enablement and API keys."));bar.setAttribute("aria-valuetext",message.textContent)}',
     'function mid(m){return typeof m==="string"?m:(m&&m.id)||""}',
     'function mname(m){if(typeof m==="string")return m;return m&&m.name&&m.name!==m.id?m.name:mid(m)}',
     'function trimNum(v){return v%1===0?String(v):v.toFixed(1)}',
@@ -113,10 +116,12 @@ function wireLines() {
     'document.addEventListener("keydown",e=>{if(e.key==="Escape"&&openRole){const r=openRole;closePop();picks[r].btn.focus()}});',
     'window.addEventListener("message",e=>{',
     'const d=e.data||{};if(d.type==="models"){renderModels(d);return}',
+    'if(d.type==="modelsLoading"){setModelFetch(d);return}',
     'if(d.type==="clear"){list.replaceChildren();showWelcome();return}',
     'if(d.type==="status"){$("status").textContent=d.text||"";return}',
     'if(d.text!=null)addMsg(d.role||"assistant",d.text);});',
     'const saved=vscode.getState()||{};if(saved.groups)renderModels(saved);',
+    'setModelFetch({active:true,providers:[]});',
     'vscode.postMessage({type:"modelsRequest"});',
     'input.focus();autosize();syncSend();showWelcome();scroll();',
   ];

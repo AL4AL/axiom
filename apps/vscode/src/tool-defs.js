@@ -48,6 +48,27 @@ const TOOL_DEFS = [
       required: ['command'],
     },
   },
+  {
+    name: 'edit',
+    description: 'Write full contents to a workspace file (edit alias).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'Workspace-relative path.' },
+        content: { type: 'string', description: 'Full file contents.' },
+      },
+      required: ['path', 'content'],
+    },
+  },
+  {
+    name: 'terminal',
+    description: 'Open a visible terminal (terminal alias).',
+    inputSchema: {
+      type: 'object',
+      properties: { fileName: { type: 'string', description: 'Terminal name.' } },
+      required: [],
+    },
+  },
 ];
 
 /**

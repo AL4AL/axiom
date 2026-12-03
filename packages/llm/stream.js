@@ -1,19 +1,12 @@
 /**
- * Real streaming call for the role router (fetch-only, no http2).
- * Uses the pure builders/dparsers from openai-compatible; deps are
- * injected so tests stub fetch without network.
+ * Real streaming call for role router (fetch-only). Deps injected for tests.
  */
-
 const { buildHeaders, buildRequest, classifyError, parseSseLine } = require('./openai-compatible');
+/** @typedef {{provider: string, modelId: string, temperature?: number, maxTokens?: number|null}} Profile
+ * @typedef {{messages?: Array<object>, tools?: Array<object>, systemPrompt?: string, temperature?: number, options?: object}} StreamRequest
+ * @typedef {{ok: boolean, status: number, body?: unknown, text?: Function}} FetchResponse */
 
 /**
- * @typedef {{provider: string, modelId: string}} Profile
- * @typedef {{messages?: Array<object>, tools?: Array<object>}} StreamRequest
- * @typedef {{ok: boolean, status: number, body?: unknown, text?: Function}} FetchResponse
- */
-
-/**
- * Maps ToolDef-shaped tools to OpenAI function-tool shape.
  * @param {Array<object>} tools
  * @returns {Array<object>}
  */
@@ -32,25 +25,41 @@ function asOpenAiTools(tools) {
 }
 
 /**
- * @param {{provider?: string, modelId?: string}} profile
- * @param {{messages?: Array<object>, tools?: Array<object>}} request
+ * @param {{provider?: string, modelId?: string, temperature?: number, maxTokens?: number|null}} profile
+ * @param {{messages?: Array<object>, tools?: Array<object>, systemPrompt?: string, temperature?: number, options?: object}} request
  * @param {string} apiKey
  * @param {string} baseUrl
- * @returns {{baseUrl: string, modelId: string, messages: Array<object>, tools: Array<object>, apiKey: string, provider: string}}
+ * @returns {{baseUrl: string, modelId: string, messages: Array<object>, tools: Array<object>, apiKey: string, provider: string, options?: object}}
  */
 function buildStreamInput(profile, request, apiKey, baseUrl) {
+  /** @type {Array<object>} */
+  const base = request?.messages ?? [];
+  const first = /** @type {{role?: string, content?: string}|undefined} */ (base[0]);
+  const hasSys = first?.role === 'system' && first?.content === request?.systemPrompt;
+  const sys =
+    typeof request?.systemPrompt === 'string' && request.systemPrompt && !hasSys
+      ? [{ role: 'system', content: request.systemPrompt }]
+      : [];
+  /** @type {Record<string, unknown>} */
+  const options = { ...(request?.options ?? {}) };
+  const temp =
+    typeof request?.temperature === 'number' ? request.temperature : profile?.temperature;
+  if (typeof temp === 'number' && Number.isFinite(temp)) options.temperature = temp;
+  if (typeof profile?.maxTokens === 'number' && Number.isFinite(profile.maxTokens))
+    options.max_tokens = profile.maxTokens;
   return {
     baseUrl,
     modelId: profile?.modelId ?? 'gpt-4o-mini',
-    messages: request?.messages ?? [],
+    messages: [...sys, ...base],
     tools: asOpenAiTools(request?.tools ?? []),
     apiKey,
     provider: profile?.provider ?? 'openrouter',
+    options,
   };
 }
 
+/* Accumulates SSE deltas into text + tool calls. */
 /**
- * Accumulates SSE deltas into text + normalized tool calls.
  * @param {Array<object>} deltas
  * @param {string} text
  * @param {Map<number, {id: string, name: string, args: string}>} calls
@@ -77,11 +86,8 @@ function applyDeltas(deltas, text, calls) {
   return next;
 }
 
-/**
- * Converts accumulated tool-call slots into {tool, input} pairs.
- * @param {Map<number, {id: string, name: string, args: string}>} calls
- * @returns {Array<{tool: string, input: object}>}
- */
+/* Converts tool-call slots into {tool, input} pairs. */
+/** @param {Map<number, {id: string, name: string, args: string}>} calls @returns {Array<{tool: string, input: object}>} */
 function finishToolCalls(calls) {
   /** @type {Array<{tool: string, input: object}>} */
   const out = [];
@@ -109,11 +115,8 @@ function usageOf(chunk) {
   return { inputTokens: usage.prompt_tokens, outputTokens: usage.completion_tokens ?? 0 };
 }
 
-/**
- * Creates the callStream function the role router delegates to.
- * @param {{fetch?: Function, getApiKey?: Function, onDelta?: Function}} [deps] - Injections.
- * @returns {Function} Async callStream({profile, baseUrl, request}).
- */
+/* Creates callStream the role router delegates to. */
+/** @param {{fetch?: Function, getApiKey?: Function, onDelta?: Function}} [deps] @returns {Function} */
 function createCallStream(deps) {
   const fetchImpl = deps?.fetch ?? globalThis.fetch;
   const getApiKey = deps?.getApiKey ?? (() => '');

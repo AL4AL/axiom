@@ -112,6 +112,30 @@ describe('chat catalog metadata', () => {
     assert.equal(first.contextLength, 128000);
     assert.equal(first.completionPrice, 0.00001);
   });
+
+  it('uses the saved OpenRouter base URL override for catalog fetches', async () => {
+    /** @type {string[]} */
+    const urls = [];
+    await buildModelCatalog({
+      getProviders: () => ({
+        openrouterEnabled: true,
+        openrouterBaseUrl: 'https://router.example/v1/',
+        llamaCppEnabled: false,
+        ollamaEnabled: false,
+      }),
+      getSecret: async () => 'sk-or-x',
+      fetchImpl: async (/** @type {string} */ url) => {
+        urls.push(url);
+        return {
+          ok: true,
+          async json() {
+            return { data: [{ id: 'custom/model' }] };
+          },
+        };
+      },
+    });
+    assert.deepEqual(urls, ['https://router.example/v1/models']);
+  });
 });
 
 describe('chat picker rendering', () => {
@@ -127,6 +151,9 @@ describe('chat picker rendering', () => {
     assert.match(html, /aria-haspopup="dialog"/);
     assert.match(html, /role="combobox"/);
     assert.match(html, /Search models/);
+    assert.match(html, /model-fetch-status/);
+    assert.match(html, /model-fetch-progress/);
+    assert.match(html, /Elapsed: 0s/);
   });
 
   it('picker script formats context and prices, searches, and navigates', () => {
@@ -149,6 +176,9 @@ describe('chat picker rendering', () => {
     assert.match(script, /model-group/);
     assert.match(script, /model-meta/);
     assert.match(script, /model-check/);
+    assert.match(script, /modelsLoading/);
+    assert.match(script, /model-fetch-elapsed/);
+    assert.match(script, /names\.join/);
   });
 
   it('picker keeps reviewer Disabled and saved models', () => {

@@ -124,8 +124,9 @@ describe('Phase 6-7 A2A + orchestrator', () => {
     };
     const orch = createOrchestrator({ callModel, registry: { spawn: async () => 'did' } });
     const out = await orch.runPipeline({
-      mode: 'ask',
+      mode: 'code',
       spec: 'hi',
+      reviewerEnabled: false,
       spawnFn: async () => 'did-work',
     });
     assert.equal(out.plan, 'out-thinker');

@@ -18,24 +18,26 @@ const { fetchProviderModels } = require('./provider-fetch');
  * @param {{}} cfg - Saved `axiom.providers`.
  * @param {string} apiKey - Resolved key ('' when keyless or unset).
  * @param {Function} fetchImpl - Injected fetch.
+ * @param {Function|undefined} onFetchStart - Called once the provider request starts.
  * @returns {Promise<{provider: string, label: string, models: Array<{id: string, name: string, contextLength: number|null, promptPrice: number|null, completionPrice: number|null}>}|null>} Group or null.
  */
-async function fetchGroup(def, cfg, apiKey, fetchImpl) {
+async function fetchGroup(def, cfg, apiKey, fetchImpl, onFetchStart) {
   if (!isProviderEnabled(def.id, cfg)) return null;
   if (def.needsKey && !apiKey) return null;
+  if (typeof onFetchStart === 'function') await onFetchStart(def.id);
   const result = await fetchProviderModels({
     providerId: def.id,
     baseUrl: baseUrlFor(def.id, cfg),
     apiKey,
     fetchImpl,
-    timeoutMs: 3000,
+    timeoutMs: 15000,
   });
   if (!result.ok || !result.models?.length) return null;
   return { provider: def.id, label: def.label, models: result.models };
 }
 
 /**
- * @param {{getProviders?: Function, getSecret?: Function, fetchImpl?: Function}} [deps] - Injected readers.
+ * @param {{getProviders?: Function, getSecret?: Function, fetchImpl?: Function, onFetchStart?: Function}} [deps] - Injected readers.
  * @returns {Promise<{groups: Array<{provider: string, label: string, models: Array<unknown>}>, active: {thinker: object, doer: object, reviewer: object|null}}>} Catalog.
  */
 async function buildModelCatalog(deps) {
@@ -43,7 +45,7 @@ async function buildModelCatalog(deps) {
   const groups = await Promise.all(
     PROVIDERS.map(async (def) => {
       const apiKey = /** @type {string} */ (await deps?.getSecret?.(def.id)) ?? '';
-      return fetchGroup(def, cfg, apiKey, deps?.fetchImpl ?? globalThis.fetch);
+      return fetchGroup(def, cfg, apiKey, deps?.fetchImpl ?? globalThis.fetch, deps?.onFetchStart);
     })
   );
   return {
@@ -150,6 +152,14 @@ function createModelSync(deps) {
     await deps?.post?.({ type: 'models', ...catalog });
   }
   /**
+   * Posts model-fetch status for the chat picker.
+   * @param {object} message - Loading state payload.
+   * @returns {Promise<void>} Post outcome.
+   */
+  async function postLoading(message) {
+    await deps?.post?.({ type: 'modelsLoading', ...message });
+  }
+  /**
    * Pushes the catalog (provider groups + active selection) to the chat view.
    * Serves the cached snapshot immediately (with freshly-read active, so a
    * just-changed selection is never reverted), then refreshes from the
@@ -160,10 +170,18 @@ function createModelSync(deps) {
     const now = deps?.getProviders?.() ?? {};
     if (cached) await postCatalog({ groups: cached.groups, active: activeFrom(now) });
     const mine = ++seq;
+    const startedAt = Date.now();
+    const fetching = new Set();
+    await postLoading({ active: true, startedAt, providers: [] });
     const fresh = await buildModelCatalog({
       getProviders: deps?.getProviders,
       getSecret: readApiKey,
       fetchImpl: globalThis.fetch,
+      onFetchStart: async (/** @type {string} */ providerId) => {
+        if (mine !== seq) return;
+        fetching.add(providerId);
+        await postLoading({ active: true, startedAt, providers: [...fetching] });
+      },
     });
     if (mine !== seq) return;
     const latest = activeFrom(deps?.getProviders?.() ?? {});
@@ -172,6 +190,15 @@ function createModelSync(deps) {
         ? { groups: fresh.groups, active: latest }
         : { groups: cached.groups, active: latest };
     await postCatalog(cached);
+    const refreshCount = fresh.groups.reduce((count, group) => count + group.models.length, 0);
+    await postLoading({
+      active: false,
+      startedAt,
+      elapsedMs: Date.now() - startedAt,
+      providers: [...fetching],
+      modelCount: cached.groups.reduce((count, group) => count + group.models.length, 0),
+      refreshCount,
+    });
   }
   /**
    * Handles chat model selector messages from the webview. Each select owns

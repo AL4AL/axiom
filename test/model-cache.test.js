@@ -36,15 +36,67 @@ describe('model sync cache', () => {
         },
       });
       await sync.push();
-      assert.equal(posted.length, 1);
+      const catalogs = () => posted.filter((msg) => msg.type === 'models');
+      assert.equal(catalogs().length, 1);
       suffix = 'v2';
       cfg = { doerModel: 'llama-v1', activeProvider: 'llamaCpp', llamaCppEnabled: true };
       await sync.push();
-      assert.equal(posted.length, 3);
-      assert.equal(posted[1].groups[0].models[0].id, 'llama-v1');
-      assert.equal(posted[1].active.doer.modelId, 'llama-v1');
-      assert.equal(posted[2].groups[0].models[0].id, 'llama-v2');
-      assert.equal(posted[2].active.doer.modelId, 'llama-v1');
+      assert.equal(catalogs().length, 3);
+      assert.equal(catalogs()[1].groups[0].models[0].id, 'llama-v1');
+      assert.equal(catalogs()[1].active.doer.modelId, 'llama-v1');
+      assert.equal(catalogs()[2].groups[0].models[0].id, 'llama-v2');
+      assert.equal(catalogs()[2].active.doer.modelId, 'llama-v1');
+    } finally {
+      globalThis.fetch = oldFetch;
+    }
+  });
+
+  it('reports fetch start and elapsed completion for OpenRouter', async () => {
+    const { createModelSync } = require('../apps/vscode/src/model-catalog');
+    /** @type {Array<any>} */
+    const posted = [];
+    /** @type {(value: any) => void} */
+    let finishFetch = () => {};
+    /** @type {() => void} */
+    let markStarted = () => {};
+    const requestStarted = new Promise((resolve) => {
+      markStarted = () => resolve(undefined);
+    });
+    const oldFetch = globalThis.fetch;
+    globalThis.fetch = /** @type {any} */ (
+      async () =>
+        new Promise((resolve) => {
+          finishFetch = resolve;
+          markStarted();
+        })
+    );
+    try {
+      const sync = createModelSync({
+        context: { secrets: { get: async () => 'sk-or-x', store: async () => {} } },
+        getProviders: () => ({
+          openrouterEnabled: true,
+          llamaCppEnabled: false,
+          ollamaEnabled: false,
+        }),
+        post: async (/** @type {any} */ msg) => posted.push(msg),
+      });
+      const pending = sync.push();
+      await requestStarted;
+      const active = posted.filter((msg) => msg.type === 'modelsLoading' && msg.active);
+      assert.ok(active.length >= 2);
+      assert.ok(active.some((msg) => msg.providers.includes('openrouter')));
+      finishFetch({
+        ok: true,
+        async json() {
+          return { data: [{ id: 'openai/gpt-4o' }] };
+        },
+      });
+      await pending;
+      const complete = posted.find((msg) => msg.type === 'modelsLoading' && !msg.active);
+      assert.ok(complete);
+      assert.ok(complete.elapsedMs >= 0);
+      assert.equal(complete.modelCount, 1);
+      assert.deepEqual(complete.providers, ['openrouter']);
     } finally {
       globalThis.fetch = oldFetch;
     }

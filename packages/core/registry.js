@@ -5,7 +5,7 @@
  */
 
 /**
- * @typedef {{id: string, role: string, inbox: Array<{from: string, message: string}>, status: string}} AgentRecord
+ * @typedef {{id: string, role: string, inbox: Array<{from: string, message: string}>, status: string, parentId?: string|null, depth?: number, modelProfile?: object, systemPrompt?: string, tools?: string[], budget?: object, instructions?: string}} AgentRecord
  */
 
 /**
@@ -77,7 +77,54 @@ function buildRosterText(agents, sessionId) {
 }
 
 /**
- * @returns {{register: Function, unregister: Function, get: Function, list: Function, listAgents: Function, routeMessage: Function, drainInbox: Function, send: Function, broadcast: Function, rosterText: Function}}
+ * @param {Map<string, AgentRecord>} agents
+ * @param {string} role
+ * @param {string} instructions
+ * @param {object} parentConfig
+ * @param {number} seq
+ * @returns {AgentRecord}
+ */
+function buildSpawn(agents, role, instructions, parentConfig, seq) {
+  const parent = /** @type {Record<string, unknown>} */ (parentConfig ?? {});
+  const budget = /** @type {Record<string, unknown>} */ (
+    /** @type {unknown} */ (parent.budget ?? parent)
+  );
+  const depth = typeof parent.depth === 'number' ? parent.depth + 1 : 1;
+  const maxDepth = typeof budget.maxDepth === 'number' ? budget.maxDepth : null;
+  if (maxDepth !== null && depth > maxDepth) throw new Error(`limit:depth ${depth}>${maxDepth}`);
+  const maxConcurrent =
+    typeof budget.maxConcurrentAgents === 'number' ? budget.maxConcurrentAgents : null;
+  if (maxConcurrent !== null && agents.size >= maxConcurrent) {
+    throw new Error(`limit:concurrent ${agents.size}>${maxConcurrent}`);
+  }
+  let id = `${role}-${seq}`;
+  while (agents.has(id)) id = `${role}-${seq + 1}`;
+  /** @type {AgentRecord} */
+  const record = {
+    id,
+    role,
+    inbox: [],
+    status: 'idle',
+    parentId: typeof parent.id === 'string' ? parent.id : null,
+    depth,
+    modelProfile: /** @type {object} */ (
+      /** @type {unknown} */ (
+        parent.modelProfile ? { .../** @type {object} */ (parent.modelProfile) } : {}
+      )
+    ),
+    systemPrompt: typeof parent.systemPrompt === 'string' ? parent.systemPrompt : '',
+    tools: Array.isArray(parent.tools)
+      ? [.../** @type {string[]} */ (/** @type {unknown} */ (parent.tools))]
+      : [],
+    budget: { ...budget },
+    instructions,
+  };
+  agents.set(id, record);
+  return record;
+}
+
+/**
+ * @returns {{register: Function, unregister: Function, get: Function, list: Function, listAgents: Function, routeMessage: Function, drainInbox: Function, send: Function, broadcast: Function, rosterText: Function, spawn: Function}}
  */
 function createRegistry() {
   /** @type {Map<string, AgentRecord>} */
@@ -101,6 +148,22 @@ function createRegistry() {
   const broadcast = (/** @type {string} */ fromAgentId, /** @type {string} */ message) =>
     buildBroadcast(agents, fromAgentId, message);
   const rosterText = (/** @type {string} */ sessionId) => buildRosterText(agents, sessionId);
+  let seq = 1;
+  /**
+   * @param {string} role Role name.
+   * @param {string} instructions Task instructions.
+   * @param {object} [parentConfig] Parent config to inherit from.
+   * @returns {AgentRecord} Created child record.
+   */
+  const spawn = (
+    /** @type {string} */ role,
+    /** @type {string} */ instructions,
+    /** @type {object|undefined} */ parentConfig
+  ) => {
+    const record = buildSpawn(agents, role, instructions, parentConfig ?? {}, seq);
+    seq += 1;
+    return record;
+  };
   return {
     broadcast,
     drainInbox,
@@ -111,6 +174,7 @@ function createRegistry() {
     routeMessage,
     rosterText,
     send: routeMessage,
+    spawn,
     unregister,
   };
 }
