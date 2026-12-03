@@ -10,12 +10,8 @@ const llm = require('../../../packages/llm');
 const approvalUi = require('./approval-ui');
 const { listToolDefs } = require('./tool-defs');
 
-/**
- * Friendly copy for well-known model errors.
- * @param {string} error - Raw error code.
- * @returns {string} Message for the chat.
- */
-function friendlyError(error) {
+/** Friendly copy for well-known model errors. */
+function friendlyError(/** @type {string} */ error) {
   if (error === 'no-api-key') return 'No API key yet — open Axiom Settings and connect a provider.';
   if (error === 'stream-not-wired') return 'Model streaming is not wired up. Check Axiom Settings.';
   return `Could not reach the model (${error}). Check your provider and connection.`;
@@ -53,33 +49,45 @@ function createChatRuntime(deps) {
   /** @type {string[]} */
   let toolNotes = [];
 
+  /** Saved provider id for a config key (fallback for per-role providers). */
+  function roleProvider(
+    /** @type {Record<string, unknown>} */ models,
+    /** @type {string} */ key,
+    /** @type {string} */ fallback
+  ) {
+    const value = models[key];
+    return typeof value === 'string' && value ? value : fallback;
+  }
+
   /**
    * @returns {{callModel: Function}} Fresh router bound to current settings.
    */
   function buildRouter() {
     const models = deps?.readModels?.() ?? {};
-    const provider =
-      typeof models.activeProvider === 'string' ? models.activeProvider : 'openrouter';
+    const doerProvider = roleProvider(models, 'activeProvider', 'openrouter');
+    /** @type {Record<string, {provider: string, modelId: string, temperature: number, maxTokens: number|null}>} */
     const roles = {
       thinker: {
-        provider,
+        provider: roleProvider(models, 'thinkerProvider', doerProvider),
         modelId: models.thinkerModel ?? 'gpt-4o-mini',
         temperature: 0.2,
         maxTokens: null,
       },
       doer: {
-        provider,
+        provider: doerProvider,
         modelId: models.doerModel ?? 'gpt-4o-mini',
         temperature: 0.4,
         maxTokens: null,
       },
-      reviewer: {
-        provider,
+    };
+    if (models.reviewerEnabled !== false) {
+      roles.reviewer = {
+        provider: roleProvider(models, 'reviewerProvider', doerProvider),
         modelId: models.reviewerModel ?? 'gpt-4o-mini',
         temperature: 0.2,
         maxTokens: null,
-      },
-    };
+      };
+    }
     const callStream =
       deps?.callStream ??
       llm.createCallStream({ fetch: globalThis.fetch, getApiKey: deps?.readApiKey });

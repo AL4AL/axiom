@@ -45,7 +45,9 @@ function chatBody() {
     '</section>',
     '</main>',
     '<footer class="composer">',
-    '<div class="model-row"><select id="modelSel" aria-label="Chat model"><option value="">Loading models…</option></select></div>',
+    '<div class="model-row"><span class="model-label">Thinker</span><select id="thinkerSel" aria-label="Thinker model"><option value="">Loading models…</option></select>',
+    '<span class="model-label">Doer</span><select id="doerSel" aria-label="Doer model"><option value="">Loading models…</option></select>',
+    '<span class="model-label">Reviewer</span><select id="reviewerSel" aria-label="Reviewer model"><option value="">Loading models…</option></select></div>',
     '<div class="input-box">',
     '<textarea id="input" rows="1" placeholder="Message Axiom… (Enter to send)"></textarea>',
     '<button id="send" class="send-btn" title="Send" aria-label="Send" disabled>',
@@ -101,7 +103,11 @@ async function buildHandleMessage(deps, msg) {
   }
   if (msg?.type === 'selectModel' || msg?.type === 'modelsRequest') {
     if (typeof deps?.onModel === 'function')
-      await deps.onModel(/** @type {{type?: string, provider?: string, modelId?: string}} */ (msg));
+      await deps.onModel(
+        /** @type {{type?: string, role?: string, provider?: string, modelId?: string, disabled?: boolean}} */ (
+          msg
+        )
+      );
   }
 }
 

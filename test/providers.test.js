@@ -81,7 +81,9 @@ describe('model catalog', () => {
     assert.equal(ids.includes('openrouter'), false);
     assert.ok(ids.includes('llamaCpp'));
     assert.ok(ids.includes('ollama'));
-    assert.deepEqual(catalog.active, { provider: 'ollama', modelId: 'llama3.1:latest' });
+    assert.deepEqual(catalog.active.doer, { provider: 'ollama', modelId: 'llama3.1:latest' });
+    assert.equal(/** @type {any} */ (catalog.active.thinker).provider, 'ollama');
+    assert.ok(catalog.active.reviewer);
   });
 
   it('includes OpenRouter when its key exists', async () => {
@@ -91,7 +93,22 @@ describe('model catalog', () => {
       fetchImpl: stubModelsFetch(['openai/gpt-4o']).fetch,
     });
     assert.equal(catalog.groups.length, 3);
-    assert.equal(catalog.active.provider, 'openrouter');
+    assert.equal(/** @type {any} */ (catalog.active.doer).provider, 'openrouter');
+  });
+
+  it('active reviewer is null when disabled; per-role providers are kept', async () => {
+    const catalog = await buildModelCatalog({
+      getProviders: () => ({
+        activeProvider: 'openrouter',
+        thinkerProvider: 'ollama',
+        thinkerModel: 'llama3.1:latest',
+        reviewerEnabled: false,
+      }),
+      getSecret: async () => 'sk-or-x',
+      fetchImpl: stubModelsFetch(['m']).fetch,
+    });
+    assert.equal(catalog.active.reviewer, null);
+    assert.deepEqual(catalog.active.thinker, { provider: 'ollama', modelId: 'llama3.1:latest' });
   });
 });
 
@@ -130,5 +147,53 @@ describe('keyless local chat completions', () => {
     });
     assert.equal(out.ok, true);
     assert.equal(out.text, 'hi');
+  });
+});
+
+describe('role selects and per-role routing', () => {
+  it('chat HTML has Thinker/Doer/Reviewer selects; Reviewer offers Disabled', () => {
+    const { buildChatHtml } = require('../apps/vscode/src/webview-provider');
+    const html = buildChatHtml({ nonce: 'n' });
+    for (const id of ['thinkerSel', 'doerSel', 'reviewerSel']) {
+      assert.match(html, new RegExp(`id="${id}"`));
+    }
+    assert.match(html, /Thinker/);
+    assert.match(html, /Doer/);
+    assert.match(html, /Reviewer/);
+    assert.match(html, /o\.textContent="Disabled"/);
+    assert.match(html, /role,provider,modelId/);
+  });
+
+  it('roles route to independent endpoints; disabled reviewer fails fast', async () => {
+    /** @type {Array<{profile: object, baseUrl: string}>} */
+    const calls = [];
+    const callStream = async (/** @type {any} */ args) => {
+      calls.push({ profile: args.profile, baseUrl: args.baseUrl });
+      return { ok: true, text: 'ok', toolCalls: [] };
+    };
+    const { createRoleRouter } = require('../packages/llm/role-router');
+    const { createProviders } = require('../packages/llm/providers');
+    const router = createRoleRouter(
+      {
+        roles: {
+          thinker: {
+            provider: 'ollama',
+            modelId: 'llama3.1:latest',
+            temperature: 0.2,
+            maxTokens: null,
+          },
+          doer: { provider: 'llamaCpp', modelId: 'qwen3-8b', temperature: 0.4, maxTokens: null },
+        },
+        providers: createProviders({}),
+      },
+      { callStream }
+    );
+    await router.callModel('thinker', { messages: [] });
+    await router.callModel('doer', { messages: [] });
+    assert.equal(calls[0]?.baseUrl, 'http://localhost:11434/v1');
+    assert.equal(calls[1]?.baseUrl, 'http://localhost:8080/v1');
+    const missing = await router.callModel('reviewer', { messages: [] });
+    assert.equal(missing.ok, false);
+    assert.match(String(missing.error), /unknown-role:reviewer/);
   });
 });

@@ -2,7 +2,7 @@
   "name": "axiom",
   "displayName": "Axiom",
   "description": "Native AI coding agent \u2014 built from first principles, zero dependencies",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "publisher": "sajjad",
   "engines": {
     "vscode": "^1.80.0"
@@ -177,7 +177,10 @@
           "type": "object",
           "description": "Provider connection + role model mapping (API keys live in SecretStorage, not settings).",
           "properties": {
-            "activeProvider": { "type": "string", "enum": ["openrouter", "llamaCpp", "ollama"], "default": "openrouter", "description": "Provider serving chat (set by the chat model selector)." },
+            "activeProvider": { "type": "string", "enum": ["openrouter", "llamaCpp", "ollama"], "default": "openrouter", "description": "Doer role provider (set by the chat Doer select)." },
+            "thinkerProvider": { "type": "string", "enum": ["openrouter", "llamaCpp", "ollama"], "default": "openrouter", "description": "Thinker role provider (set by the chat Thinker select)." },
+            "reviewerProvider": { "type": "string", "enum": ["openrouter", "llamaCpp", "ollama"], "default": "openrouter", "description": "Reviewer role provider (set by the chat Reviewer select)." },
+            "reviewerEnabled": { "type": "boolean", "default": true, "description": "Whether the reviewer role is available. Disabled = the chat Reviewer select shows Disabled." },
             "thinkerModel": { "type": "string", "default": "gpt-4o-mini", "description": "Thinker role model id." },
             "doerModel": { "type": "string", "default": "gpt-4o-mini", "description": "Doer role model id (chat model)." },
             "reviewerModel": { "type": "string", "default": "gpt-4o-mini", "description": "Reviewer role model id." },

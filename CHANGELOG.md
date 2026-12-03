@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0 - Separate Thinker, Doer, and Reviewer selects
+- Chat composer now has three role selects (Thinker, Doer, Reviewer), each grouping every configured provider's models. Doer is the chat model; Thinker and Reviewer route independently, so roles can sit on different providers
+- Reviewer select has a Disabled option that turns the role off (`reviewerEnabled: false`); the router omits disabled reviewers so calls fail fast instead of silently falling back
+- Role persistence is per role (`thinkerModel`/`doerModel`/`reviewerModel` + `thinkerProvider`/`activeProvider`/`reviewerProvider`)
+
 ## 0.4.0 - Three providers, chat model selector
 - Providers page now lists all supported providers, each with its own setup: OpenRouter (cloud, API key), llama.cpp (local server, optional key, base URL), Ollama (local, no key, base URL). Fetch models / Test connection / Save run per provider against its own /models endpoint
 - Chat composer has a model selector grouped by provider — fetched models from every configured provider appear there; picking one persists it as the chat (doer) model and active provider, and the turn loop routes to that provider/model with its endpoint and key

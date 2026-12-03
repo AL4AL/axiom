@@ -29,7 +29,7 @@ async function fetchGroup(def, cfg, apiKey, fetchImpl) {
 
 /**
  * @param {{getProviders?: Function, getSecret?: Function, fetchImpl?: Function}} [deps] - Injected readers.
- * @returns {Promise<{groups: Array<{provider: string, label: string, models: string[]}>, active: {provider: string, modelId: string}}>} Catalog.
+ * @returns {Promise<{groups: Array<{provider: string, label: string, models: string[]}>, active: {thinker: object, doer: object, reviewer: object|null}}>} Catalog.
  */
 async function buildModelCatalog(deps) {
   const cfg = /** @type {Record<string, unknown>} */ (deps?.getProviders?.() ?? {});
@@ -42,10 +42,57 @@ async function buildModelCatalog(deps) {
   return {
     groups: groups.filter((group) => group !== null),
     active: {
-      provider: typeof cfg.activeProvider === 'string' ? cfg.activeProvider : 'openrouter',
-      modelId: typeof cfg.doerModel === 'string' ? cfg.doerModel : '',
+      thinker: roleActive(cfg, 'thinker'),
+      doer: { provider: providerOf(cfg, 'activeProvider'), modelId: modelOf(cfg, 'doerModel') },
+      reviewer: reviewerActive(cfg),
     },
   };
+}
+
+/**
+ * @param {Record<string, unknown>} cfg - Saved providers config.
+ * @param {string} key - Config key for a provider id.
+ * @returns {string} Provider id or the default.
+ */
+function providerOf(cfg, key) {
+  const value = cfg[key];
+  return typeof value === 'string' && value ? value : 'openrouter';
+}
+
+/**
+ * @param {Record<string, unknown>} cfg - Saved providers config.
+ * @param {string} key - Config key for a model id.
+ * @returns {string} Model id or empty.
+ */
+function modelOf(cfg, key) {
+  const value = cfg[key];
+  return typeof value === 'string' ? value : '';
+}
+
+/**
+ * Active thinker selection (its own provider, falling back to the doer one).
+ * @param {Record<string, unknown>} cfg - Saved providers config.
+ * @param {string} role - Role ('thinker' or 'reviewer').
+ * @returns {{provider: string, modelId: string}} Active thinker.
+ */
+function roleActive(cfg, role) {
+  const providerKey = role === 'thinker' ? 'thinkerProvider' : 'reviewerProvider';
+  const modelKey = role === 'thinker' ? 'thinkerModel' : 'reviewerModel';
+  const provider =
+    typeof cfg[providerKey] === 'string' && cfg[providerKey]
+      ? /** @type {string} */ (cfg[providerKey])
+      : providerOf(cfg, 'activeProvider');
+  return { provider, modelId: modelOf(cfg, modelKey) };
+}
+
+/**
+ * Active reviewer selection (null when disabled).
+ * @param {Record<string, unknown>} cfg - Saved providers config.
+ * @returns {{provider: string, modelId: string}|null} Active reviewer or null.
+ */
+function reviewerActive(cfg) {
+  if (cfg.reviewerEnabled === false) return null;
+  return roleActive(cfg, 'reviewer');
 }
 
 /**
@@ -82,21 +129,39 @@ function createModelSync(deps) {
     await deps?.post?.({ type: 'models', ...catalog });
   }
   /**
-   * Handles chat model selector messages from the webview.
-   * @param {{type?: string, provider?: string, modelId?: string}} msg - Webview message.
+   * Handles chat model selector messages from the webview. Each select owns
+   * one role: thinker/doer map to their model + provider (doer's provider is
+   * `activeProvider`); reviewer additionally toggles `reviewerEnabled`.
+   * @param {{type?: string, role?: string, provider?: string, modelId?: string, disabled?: boolean}} msg - Webview message.
    * @returns {Promise<void>} Handler outcome.
    */
   async function handleMessage(msg) {
-    if (msg?.type === 'selectModel') {
-      const config = vscode.workspace.getConfiguration('axiom.providers');
-      await config.update(
-        'activeProvider',
-        msg.provider ?? 'openrouter',
-        vscode.ConfigurationTarget.Global
-      );
-      await config.update('doerModel', msg.modelId ?? '', vscode.ConfigurationTarget.Global);
-    }
+    if (msg?.type === 'selectModel') await persistRole(msg);
     await push();
+  }
+  /**
+   * Persists one role selection. `doer` uses `activeProvider` for back-compat.
+   * @param {{role?: string, provider?: string, modelId?: string, disabled?: boolean}} msg - Selection message.
+   * @returns {Promise<void>} Persist outcome.
+   */
+  async function persistRole(msg) {
+    const config = vscode.workspace.getConfiguration('axiom.providers');
+    const role = msg.role ?? 'doer';
+    if (msg.disabled) {
+      await config.update('reviewerEnabled', false, vscode.ConfigurationTarget.Global);
+      return;
+    }
+    const keys =
+      role === 'thinker'
+        ? ['thinkerModel', 'thinkerProvider']
+        : role === 'reviewer'
+          ? ['reviewerModel', 'reviewerProvider']
+          : ['doerModel', 'activeProvider'];
+    await config.update(keys[0], msg.modelId ?? '', vscode.ConfigurationTarget.Global);
+    await config.update(keys[1], msg.provider ?? 'openrouter', vscode.ConfigurationTarget.Global);
+    if (role === 'reviewer') {
+      await config.update('reviewerEnabled', true, vscode.ConfigurationTarget.Global);
+    }
   }
   return { readApiKey, push, handleMessage };
 }
