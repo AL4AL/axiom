@@ -8,6 +8,8 @@ const {
   renderSoundsSection,
 } = require('./settings-shell');
 const { renderSidebar } = require('./settings-nav');
+const { getProvider, secretKeyFor, normalizeBaseUrl } = require('./provider-catalog');
+const { fetchProviderModels } = require('./provider-fetch');
 
 /**
  * Settings UI: sounds + guided provider setup (Phase 8 surface).
@@ -86,30 +88,34 @@ function renderProvidersForm(nonce, providers) {
 }
 
 /**
- * Fetches the model list for the saved provider via /models.
+ * Fetches the model list for one provider via its /models endpoint.
+ * The form's typed key wins; otherwise the saved SecretStorage key is used.
  * @param {{secrets: {get: Function}}} context - Extension context with secrets.
+ * @param {string} providerId - Provider id (openrouter | llamaCpp | ollama).
+ * @param {string} [baseUrl] - Base URL from the form (falls back to saved/default).
+ * @param {string} [formKey] - API key typed in the form (falls back to saved).
  * @returns {Promise<{ok: boolean, models?: string[], error?: string}>} Outcome.
  */
-async function fetchModels(context) {
-  const key = /** @type {string} */ (await context.secrets.get('axiom.apiKey')) ?? '';
-  if (!key) return { ok: false, error: 'Save your API key first.' };
-  const res = await fetch('https://openrouter.ai/api/v1/models', {
-    headers: { Authorization: `Bearer ${key}` },
-  }).catch(() => null);
-  if (!res?.ok) return { ok: false, error: 'Fetch failed — check the key and connection.' };
-  const body = /** @type {{data?: Array<{id?: string}>}} */ (await res.json().catch(() => ({})));
-  const models = (body.data ?? [])
-    .map((entry) => entry.id ?? '')
-    .filter(Boolean)
-    .slice(0, 50);
-  return { ok: true, models };
+async function fetchModels(context, providerId, baseUrl, formKey) {
+  const id = providerId ?? 'openrouter';
+  const secret = secretKeyFor(id);
+  const saved = secret ? /** @type {string} */ (await context.secrets.get(secret)) : '';
+  const apiKey = formKey || saved || '';
+  const url = baseUrl || getProvider(id)?.defaultBaseUrl || '';
+  return fetchProviderModels({
+    providerId: id,
+    baseUrl: url,
+    apiKey,
+    fetchImpl: globalThis.fetch,
+    timeoutMs: 8000,
+  });
 }
 
 /**
  * Registers the sounds panel command. `vscode` is required lazily so this
  * module stays importable and unit-testable outside the extension host.
  * @param {vscode.ExtensionContext} _context
- * @param {{readConfig?: Function, readProvidersConfig?: Function}} [helpers]
+ * @param {{readConfig?: Function, readProvidersConfig?: Function, onProvidersChanged?: Function}} [helpers]
  * @returns {vscode.Disposable} For context.subscriptions.
  */
 function registerSettingsUi(_context, helpers) {
@@ -127,7 +133,7 @@ function registerSettingsUi(_context, helpers) {
     const html = renderSettingsPanel({
       sidebarHtml: renderSidebar('providers'),
       panes: {
-        providers: renderProvidersPane(),
+        providers: renderProvidersPane(readProvidersConfig()),
         models: renderModelsPane(readProvidersConfig()),
         notifications: renderSoundsSection(readConfig()),
       },
@@ -142,15 +148,26 @@ function registerSettingsUi(_context, helpers) {
           .getConfiguration('axiom')
           .update('sounds', message.value, vscode.ConfigurationTarget.Global);
       }
-      if (message?.type === 'saveProvider') void saveProvider(_context, message.value);
+      const providerId = message?.provider ?? message?.value?.provider ?? 'openrouter';
+      const formKey = message?.apiKey ?? message?.value?.apiKey;
+      const formBaseUrl = message?.baseUrl ?? message?.value?.baseUrl;
+      if (message?.type === 'saveProvider')
+        void saveProvider(_context, message.value ?? message).then(() =>
+          helpers?.onProvidersChanged?.()
+        );
       if (message?.type === 'fetchModels')
-        void fetchModels(_context).then((result) => {
-          if (result.ok) panel.webview.postMessage({ type: 'models', models: result.models });
+        void fetchModels(_context, providerId, formBaseUrl, formKey).then((result) => {
+          if (result.ok)
+            panel.webview.postMessage({
+              type: 'models',
+              provider: providerId,
+              models: result.models,
+            });
           const text = result.ok ? `Fetched ${result.models?.length ?? 0} models.` : result.error;
           vscode.window.showInformationMessage(String(text ?? 'Fetch failed.'));
         });
       if (message?.type === 'testConnection')
-        void fetchModels(_context).then((result) => {
+        void fetchModels(_context, providerId, formBaseUrl, formKey).then((result) => {
           const text = result.ok ? 'Connection OK.' : result.error;
           vscode.window.showInformationMessage(String(text ?? 'Connection failed.'));
         });
@@ -160,13 +177,12 @@ function registerSettingsUi(_context, helpers) {
 }
 
 /**
- * Saves the provider form: the API key goes to SecretStorage only,
- * the role model mapping persists to `axiom.providers` settings.
- * Only keys actually posted are written — the Providers pane posts the key
- * alone and the Models pane posts the mapping alone, so neither save clobbers
- * the other's field.
+ * Saves one provider card: the API key goes to SecretStorage only (per
+ * provider), the base URL persists to `axiom.providers`. Only posted keys
+ * are written — the Models pane posts the mapping alone, so it never
+ * clobbers a provider's endpoint or key.
  * @param {{secrets: {store: Function}}} context - Extension context with secrets.
- * @param {{apiKey?: string, thinkerModel?: string, doerModel?: string, searchMode?: string, cacheTtl?: string}} value - Provider form value (partial).
+ * @param {{provider?: string, apiKey?: string, baseUrl?: string, thinkerModel?: string, doerModel?: string, searchMode?: string, cacheTtl?: string}} value - Provider form value (partial).
  * @returns {Promise<void>} Save outcome.
  */
 async function saveProvider(context, value) {
@@ -185,21 +201,27 @@ async function saveProvider(context, value) {
     const posted = value[/** @type {'thinkerModel'|'doerModel'|'searchMode'|'cacheTtl'} */ (key)];
     await config.update(key, posted || fallback, vscode.ConfigurationTarget.Global);
   }
+  if (value?.baseUrl !== undefined) {
+    const id = value.provider ?? 'openrouter';
+    const url = normalizeBaseUrl(value.baseUrl) || getProvider(id)?.defaultBaseUrl || '';
+    await config.update(`${id}BaseUrl`, url, vscode.ConfigurationTarget.Global);
+  }
   vscode.window.showInformationMessage('Provider saved.');
 }
 
 /**
- * Persists the provider API key to SecretStorage only. Keys never touch
- * globalState or packages/llm. The adapter injects {providers:{apiKey}}
- * into the gateway at startup.
+ * Persists the provider API key to SecretStorage only (per provider;
+ * keyless providers store nothing). Keys never touch globalState or
+ * packages/llm. The adapter injects the key into the gateway at startup.
  * @param {{secrets: {store: Function}}} context - Extension context with secrets.
- * @param {{apiKey?: string}} value - Provider form value.
+ * @param {{provider?: string, apiKey?: string}} value - Provider form value.
  * @returns {Promise<void>} Store outcome.
  */
 function storeProviderKey(context, value) {
+  const secret = secretKeyFor(value?.provider ?? 'openrouter');
   const key = String(value?.apiKey ?? '');
-  if (!key) return Promise.resolve();
-  return context.secrets.store('axiom.apiKey', key);
+  if (!secret || !key) return Promise.resolve();
+  return context.secrets.store(secret, key);
 }
 
 module.exports = {

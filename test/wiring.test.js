@@ -115,7 +115,7 @@ describe('chat runtime (stubbed model)', () => {
         read_files: async (/** @type {{path: string}} */ input) => ({ ok: true, path: input.path }),
       },
       readApiKey: async () => 'sk-test',
-      readModels: () => ({ thinker: 'a', doer: 'b' }),
+      readModels: () => ({ thinkerModel: 'a', doerModel: 'b' }),
       callStream: async () => ({ ok: true, text: 'Reply!', toolCalls: [], usage: null }),
     });
     const out = await chat.runChat('Hello');

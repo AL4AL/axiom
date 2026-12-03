@@ -45,6 +45,7 @@ function chatBody() {
     '</section>',
     '</main>',
     '<footer class="composer">',
+    '<div class="model-row"><select id="modelSel" aria-label="Chat model"><option value="">Loading models…</option></select></div>',
     '<div class="input-box">',
     '<textarea id="input" rows="1" placeholder="Message Axiom… (Enter to send)"></textarea>',
     '<button id="send" class="send-btn" title="Send" aria-label="Send" disabled>',
@@ -84,7 +85,7 @@ function buildChatHtml(options) {
 }
 
 /**
- * @param {{vscode?: any, viewId?: string, onChat?: Function, onAttach?: Function, onAction?: Function}} deps
+ * @param {{vscode?: any, viewId?: string, onChat?: Function, onAttach?: Function, onAction?: Function, onModel?: Function}} deps
  * @param {{type?: string, text?: string}} msg
  * @returns {Promise<void>}
  */
@@ -97,6 +98,10 @@ async function buildHandleMessage(deps, msg) {
   }
   if (msg?.type === 'newTask' || msg?.type === 'openSettings' || msg?.type === 'showLogs') {
     if (typeof deps?.onAction === 'function') await deps.onAction(msg.type);
+  }
+  if (msg?.type === 'selectModel' || msg?.type === 'modelsRequest') {
+    if (typeof deps?.onModel === 'function')
+      await deps.onModel(/** @type {{type?: string, provider?: string, modelId?: string}} */ (msg));
   }
 }
 
@@ -114,7 +119,7 @@ async function buildPostMessage(currentView, message) {
 
 /**
  * Creates the webview provider for a sidebar view.
- * @param {{vscode?: any, viewId?: string, onChat?: Function, onAttach?: Function, onAction?: Function}} deps - Provider deps.
+ * @param {{vscode?: any, viewId?: string, onChat?: Function, onAttach?: Function, onAction?: Function, onModel?: Function, onResolve?: Function}} deps - Provider deps.
  * @returns {{viewId: string, getHtml: Function, postMessage: Function, handleMessage: Function, resolveWebviewView: Function}} Provider.
  */
 function createWebviewProvider(deps) {
@@ -130,6 +135,7 @@ function createWebviewProvider(deps) {
       currentView = webviewView;
       webviewView.webview.options = { enableScripts: true, localResourceRoots: [] };
       webviewView.webview.html = provider.getHtml({ nonce: makeNonce() });
+      if (typeof deps?.onResolve === 'function') deps.onResolve();
       webviewView.webview.onDidReceiveMessage(
         /** @param {unknown} msg */ (msg) =>
           provider.handleMessage(

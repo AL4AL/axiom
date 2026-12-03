@@ -1,4 +1,5 @@
 const core = require('../../../packages/core');
+const { renderProvidersPane } = require('./providers-pane');
 
 /**
  * Settings panel shell: collapsible sidebar, responsive layout, strict
@@ -102,21 +103,10 @@ function renderSoundsSection(raw) {
 }
 
 /**
- * Providers pane content: API key (SecretStorage only), fetch, test, save.
- * @returns {string} Fragment HTML.
+ * Providers pane content: one setup card per supported provider
+ * (OpenRouter cloud, llama.cpp local, Ollama local). Moved to
+ * `providers-pane.js`; re-exported here for existing callers.
  */
-function renderProvidersPane() {
-  const lines = [
-    '<section class="card">',
-    '<h2>Provider</h2>',
-    '<p class="hint">API key is stored in SecretStorage only — never in settings or logs.</p>',
-    '<label class="field">API key <input type="password" id="apiKey" autocomplete="off" spellcheck="false" placeholder="sk-or-…"></label>',
-    '<div class="actions"><button id="fetchModels" class="secondary">Fetch models</button> <button id="testConn" class="secondary">Test connection</button> <button id="saveProvider">Save provider</button></div>',
-    '<ul id="models" class="models"></ul>',
-    '</section>',
-  ];
-  return lines.join('');
-}
 
 /**
  * @param {string[]} values - Option values.
@@ -173,12 +163,14 @@ const SHELL_SCRIPT = [
   'function num(id){const v=document.getElementById(id).value;return v===""?null:Number(v);}',
   'document.getElementById("test").addEventListener("click",()=>vscode.postMessage({type:"test"}));',
   'document.getElementById("save").addEventListener("click",()=>vscode.postMessage({type:"save",value:{enabled:document.getElementById("enabled").checked,onComplete:document.getElementById("onComplete").checked,onNeedsYou:document.getElementById("onNeedsYou").checked,onError:document.getElementById("onError").checked,onBatchComplete:document.getElementById("onBatchComplete").checked,cooldownMs:num("cooldownMs"),volume:num("volume")}}));',
-  'document.getElementById("fetchModels").addEventListener("click",()=>vscode.postMessage({type:"fetchModels"}));',
-  'document.getElementById("testConn").addEventListener("click",()=>vscode.postMessage({type:"testConnection"}));',
-  'document.getElementById("saveProvider").addEventListener("click",()=>vscode.postMessage({type:"saveProvider",value:{apiKey:document.getElementById("apiKey").value}}));',
+  'function val(id){const e=document.getElementById(id);return e?e.value:"";}',
+  '["openrouter","llamaCpp","ollama"].forEach(p=>{',
+  'document.getElementById("fetch-"+p).addEventListener("click",()=>vscode.postMessage({type:"fetchModels",provider:p,baseUrl:val("baseUrl-"+p),apiKey:val("apiKey-"+p)}));',
+  'document.getElementById("test-"+p).addEventListener("click",()=>vscode.postMessage({type:"testConnection",provider:p,baseUrl:val("baseUrl-"+p),apiKey:val("apiKey-"+p)}));',
+  'document.getElementById("save-"+p).addEventListener("click",()=>vscode.postMessage({type:"saveProvider",provider:p,baseUrl:val("baseUrl-"+p),apiKey:val("apiKey-"+p)}));});',
   'document.getElementById("saveModels").addEventListener("click",()=>vscode.postMessage({type:"saveProvider",value:{thinkerModel:document.getElementById("thinkerModel").value,doerModel:document.getElementById("doerModel").value,searchMode:document.getElementById("searchMode").value,cacheTtl:document.getElementById("cacheTtl").value}}));',
-  'window.addEventListener("message",e=>{const d=e.data||{};if(d.type!=="models")return;',
-  'const list=document.getElementById("models");list.replaceChildren();',
+  'window.addEventListener("message",e=>{const d=e.data||{};if(d.type!=="models"||!d.provider)return;',
+  'const list=document.getElementById("models-"+d.provider);if(!list)return;list.replaceChildren();',
   '(d.models||[]).slice(0,50).forEach(m=>{const li=document.createElement("li");li.textContent=m;list.append(li);});});',
   'apply();',
 ].join('\n');

@@ -16,10 +16,26 @@ const { listToolDefs } = require('./tool-defs');
  * @returns {string} Message for the chat.
  */
 function friendlyError(error) {
-  if (error === 'no-api-key')
-    return 'No API key yet — open Axiom Settings and save your OpenRouter key.';
+  if (error === 'no-api-key') return 'No API key yet — open Axiom Settings and connect a provider.';
   if (error === 'stream-not-wired') return 'Model streaming is not wired up. Check Axiom Settings.';
-  return `Could not reach the model (${error}). Check your key and connection.`;
+  return `Could not reach the model (${error}). Check your provider and connection.`;
+}
+
+/**
+ * Provider baseUrl overrides from saved config (saved values only).
+ * @param {Record<string, unknown>} models - Saved providers config.
+ * @returns {Record<string, {baseUrl: string}>} Provider overrides.
+ */
+function providerOverrides(models) {
+  /** @type {Record<string, {baseUrl: string}>} */
+  const overrides = {};
+  for (const id of ['openrouter', 'llamaCpp', 'ollama']) {
+    const raw = models[`${id}BaseUrl`];
+    if (typeof raw === 'string' && raw.trim()) {
+      overrides[id] = { baseUrl: raw.trim().replace(/\/+$/, '') };
+    }
+  }
+  return overrides;
 }
 
 /**
@@ -42,22 +58,24 @@ function createChatRuntime(deps) {
    */
   function buildRouter() {
     const models = deps?.readModels?.() ?? {};
+    const provider =
+      typeof models.activeProvider === 'string' ? models.activeProvider : 'openrouter';
     const roles = {
       thinker: {
-        provider: 'openrouter',
-        modelId: models.thinker ?? 'gpt-4o-mini',
+        provider,
+        modelId: models.thinkerModel ?? 'gpt-4o-mini',
         temperature: 0.2,
         maxTokens: null,
       },
       doer: {
-        provider: 'openrouter',
-        modelId: models.doer ?? 'gpt-4o-mini',
+        provider,
+        modelId: models.doerModel ?? 'gpt-4o-mini',
         temperature: 0.4,
         maxTokens: null,
       },
       reviewer: {
-        provider: 'openrouter',
-        modelId: models.reviewer ?? 'gpt-4o-mini',
+        provider,
+        modelId: models.reviewerModel ?? 'gpt-4o-mini',
         temperature: 0.2,
         maxTokens: null,
       },
@@ -65,7 +83,10 @@ function createChatRuntime(deps) {
     const callStream =
       deps?.callStream ??
       llm.createCallStream({ fetch: globalThis.fetch, getApiKey: deps?.readApiKey });
-    return llm.createRoleRouter({ roles, providers: llm.createProviders({}) }, { callStream });
+    return llm.createRoleRouter(
+      { roles, providers: llm.createProviders(providerOverrides(models)) },
+      { callStream }
+    );
   }
 
   /**

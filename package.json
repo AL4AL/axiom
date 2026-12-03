@@ -2,7 +2,7 @@
   "name": "axiom",
   "displayName": "Axiom",
   "description": "Native AI coding agent \u2014 built from first principles, zero dependencies",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "publisher": "sajjad",
   "engines": {
     "vscode": "^1.80.0"
@@ -175,13 +175,17 @@
         },
         "axiom.providers": {
           "type": "object",
-          "description": "Role model mapping (API key lives in SecretStorage, not settings).",
+          "description": "Provider connection + role model mapping (API keys live in SecretStorage, not settings).",
           "properties": {
+            "activeProvider": { "type": "string", "enum": ["openrouter", "llamaCpp", "ollama"], "default": "openrouter", "description": "Provider serving chat (set by the chat model selector)." },
             "thinkerModel": { "type": "string", "default": "gpt-4o-mini", "description": "Thinker role model id." },
-            "doerModel": { "type": "string", "default": "gpt-4o-mini", "description": "Doer role model id." },
+            "doerModel": { "type": "string", "default": "gpt-4o-mini", "description": "Doer role model id (chat model)." },
             "reviewerModel": { "type": "string", "default": "gpt-4o-mini", "description": "Reviewer role model id." },
             "searchMode": { "type": "string", "default": "provider_executed", "description": "Web search mode." },
-            "cacheTtl": { "type": "string", "default": "5m", "description": "Cache TTL (5m/30m/1h/12h)." }
+            "cacheTtl": { "type": "string", "default": "5m", "description": "Cache TTL (5m/30m/1h/12h)." },
+            "openrouterBaseUrl": { "type": "string", "default": "https://openrouter.ai/api/v1", "description": "OpenRouter base URL." },
+            "llamaCppBaseUrl": { "type": "string", "default": "http://localhost:8080/v1", "description": "llama.cpp server base URL (OpenAI-compatible)." },
+            "ollamaBaseUrl": { "type": "string", "default": "http://localhost:11434/v1", "description": "Ollama base URL (OpenAI-compatible)." }
           }
         },
         "axiom.webSearch": {

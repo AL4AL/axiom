@@ -74,13 +74,19 @@ test('settings panel: sidebar, served panes, min-width guard, responsive, CSP', 
   assert.match(html, /addEventListener\("resize"/);
   assert.match(html, /classList\.toggle\("hidden"/);
   assert.equal(html.includes('onclick='), false);
-  assert.equal(html.includes('https://'), false);
+  assert.equal(html.includes('<script src='), false);
+  assert.equal(html.includes('<link'), false);
   for (const id of [
-    'apiKey',
+    'apiKey-openrouter',
+    'apiKey-llamaCpp',
+    'baseUrl-openrouter',
+    'baseUrl-llamaCpp',
+    'baseUrl-ollama',
+    'fetch-openrouter',
+    'save-openrouter',
     'thinkerModel',
     'doerModel',
     'enabled',
-    'saveProvider',
     'saveModels',
   ]) {
     const hits = html.match(new RegExp(`id="${id}"`, 'g')) ?? [];
@@ -100,8 +106,22 @@ test('models pane carries saved mapping; providers pane has key + fetch/test', (
   assert.match(models, /<option selected>local_fallback<\/option>/);
   assert.match(models, /<option selected>1h<\/option>/);
   assert.match(models, /id="saveModels"/);
-  const providers = settingsShell.renderProvidersPane();
+});
+
+test('providers pane lists all three providers; Ollama keyless, others have key/base URL', () => {
+  const providers = settingsShell.renderProvidersPane({
+    llamaCppBaseUrl: 'http://127.0.0.1:9000/v1',
+  });
+  for (const label of ['OpenRouter', 'llama.cpp', 'Ollama']) {
+    assert.match(providers, new RegExp(label));
+  }
+  assert.match(providers, /id="apiKey-openrouter"/);
+  assert.match(providers, /id="apiKey-llamaCpp"/);
+  assert.match(providers, /id="baseUrl-openrouter" value="https:\/\/openrouter.ai\/api\/v1"/);
+  assert.match(providers, /id="baseUrl-llamaCpp" value="http:\/\/127.0.0.1:9000\/v1"/);
+  assert.match(providers, /id="baseUrl-ollama" value="http:\/\/localhost:11434\/v1"/);
   assert.match(providers, /type="password"/);
   assert.match(providers, /Fetch models/);
   assert.match(providers, /Test connection/);
+  assert.equal(providers.includes('id="apiKey-ollama"'), false);
 });

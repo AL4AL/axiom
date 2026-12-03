@@ -125,7 +125,8 @@ function createCallStream(deps) {
    */
   async function callStream(args) {
     const apiKey = /** @type {string} */ (await getApiKey(args?.profile?.provider));
-    if (!apiKey) return { ok: false, retryable: false, error: 'no-api-key' };
+    const local = args?.profile?.provider === 'llamaCpp' || args?.profile?.provider === 'ollama';
+    if (!apiKey && !local) return { ok: false, retryable: false, error: 'no-api-key' };
     const input = buildStreamInput(args?.profile, args?.request, apiKey, args.baseUrl);
     const res = /** @type {any} */ (
       await fetchImpl(`${args.baseUrl}/chat/completions`, {

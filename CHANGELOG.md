@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 - Three providers, chat model selector
+- Providers page now lists all supported providers, each with its own setup: OpenRouter (cloud, API key), llama.cpp (local server, optional key, base URL), Ollama (local, no key, base URL). Fetch models / Test connection / Save run per provider against its own /models endpoint
+- Chat composer has a model selector grouped by provider — fetched models from every configured provider appear there; picking one persists it as the chat (doer) model and active provider, and the turn loop routes to that provider/model with its endpoint and key
+- Local providers run keyless (only OpenRouter requires a key); saved mappings now actually reach the router (thinkerModel/doerModel naming fixed) and per-provider base URLs override the defaults
+- Selector catalog refreshes when providers change (settings save, settings edits, view open) without a window reload
+
 ## 0.3.0 - Kilo-style settings panel with sidebar
 - Settings panel now has a collapsible sidebar (topbar toggle, show/hide fully) with sectioned menu items mirroring Kilo Code's panel: Providers & Models, Agent, Interface, Tools, System
 - What Axiom has is enabled and working: Providers (API key + Fetch models + Test connection), Models (thinker/doer mapping, web search, cache TTL), Notifications (sounds). Everything else renders gray-disabled with a "Not available in Axiom" note

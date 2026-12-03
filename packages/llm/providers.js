@@ -17,7 +17,7 @@ const ProviderDefaults = {
 };
 
 /**
- * @param {Record<string, ProviderConfig>?} overrides
+ * @param {Record<string, Partial<ProviderConfig>>?} overrides
  * @returns {Record<string, ProviderConfig>}
  */
 function createProviders(overrides) {

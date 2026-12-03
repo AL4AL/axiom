@@ -1,6 +1,7 @@
 const vscode = require('vscode');
 const core = require('../../../packages/core');
 const settingsUi = require('./settings-ui');
+const { createModelSync } = require('./model-catalog');
 const toolExecutors = require('./tool-executors');
 const webviewProvider = require('./webview-provider');
 const chatRuntime = require('./chat-runtime');
@@ -9,9 +10,7 @@ const lmTools = require('./lm-tools');
 const acpServer = require('./acp-server');
 const logger = require('./logger');
 
-/**
- * @typedef {{thinkerModel?: string, doerModel?: string, reviewerModel?: string, searchMode?: string, cacheTtl?: string}} ProvidersConfig
- */
+/** @typedef {{thinkerModel?: string, doerModel?: string, reviewerModel?: string, searchMode?: string, cacheTtl?: string, activeProvider?: string, openrouterBaseUrl?: string, llamaCppBaseUrl?: string, ollamaBaseUrl?: string}} ProvidersConfig */
 
 /**
  * Reads the raw `axiom.sounds` object (defaults applied by parseSoundsConfig).
@@ -152,23 +151,28 @@ function activate(context) {
     spawnFn: /** @type {any} */ (featureCommands.gitSpawnFn(cp)),
     cwd: root,
   });
-  /**
-   * @returns {Promise<void>} Tracks a pre-turn snapshot for undo.
-   */
   async function onTurnStart() {
     const hash = await snapshot.track({ message: 'axiom turn' }).catch(() => null);
     if (hash) stacks.undoStack.push(hash);
   }
-  /** @type {{runChat: Function, clear: Function, history: Array<object>} | null} */
-  let chat = null;
+  /** @type {{runChat: Function, clear: Function, history: Array<object>} | null} */ let chat =
+    null;
+  const modelSync = createModelSync({
+    vscode,
+    context,
+    getProviders: readProvidersConfig,
+    post: (/** @type {object} */ msg) => chatProvider.postMessage(msg),
+  });
   const chatProvider = webviewProvider.createWebviewProvider({
     onChat: (/** @type {string} */ text) => /** @type {any} */ (chat).runChat(text),
     onAction: (/** @type {string} */ type) => handleChatAction(type, log),
+    onModel: (/** @type {{type?: string}} */ msg) => modelSync.handleMessage(msg),
+    onResolve: () => void modelSync.push(),
   });
   chat = chatRuntime.createChatRuntime({
     vscode,
     executors,
-    readApiKey: async () => (await context.secrets.get('axiom.apiKey')) ?? '',
+    readApiKey: modelSync.readApiKey,
     readModels: readProvidersConfig,
     readSoundsConfig,
     onTurnStart,
@@ -192,6 +196,12 @@ function activate(context) {
     settingsUi.registerSettingsUi(context, {
       readConfig: readSoundsConfig,
       readProvidersConfig,
+      onProvidersChanged: () => void modelSync.push(),
+    })
+  );
+  context.subscriptions.push(
+    vscode.workspace.onDidChangeConfiguration((event) => {
+      if (event.affectsConfiguration('axiom.providers')) void modelSync.push();
     })
   );
   wireAdapters(context, executors);
