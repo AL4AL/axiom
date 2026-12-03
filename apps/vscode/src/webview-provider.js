@@ -26,6 +26,29 @@ function markSvg(size) {
 }
 
 /**
+ * Picker markup for one role (Kilo-style: button + searchable popover).
+ * @param {string} role - Role id (thinker | doer | reviewer).
+ * @param {string} label - Visible label.
+ * @returns {string} Picker markup.
+ */
+function pickerHtml(role, label) {
+  const chev =
+    '<svg class="model-chev" width="10" height="10" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 4l4 5H4l4-5z"/></svg>';
+  const lines = [
+    `<div class="model-pick" data-role="${role}">`,
+    `<span class="model-label">${label}</span>`,
+    `<button type="button" class="model-btn" id="${role}Btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="${role}Pop" aria-label="${label} model">`,
+    `<span class="model-cur" id="${role}Cur">Loading models…</span>${chev}</button>`,
+    `<div class="model-pop" id="${role}Pop" hidden role="dialog" aria-label="${label} model">`,
+    '<div class="model-search-wrap"><input class="model-search" id="',
+    `${role}Search" type="text" placeholder="Search models…" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="${role}List" aria-label="Search ${label} models"></div>`,
+    `<div class="model-list" id="${role}List" role="listbox" aria-label="${label} models"></div>`,
+    '</div></div>',
+  ];
+  return lines.join('');
+}
+
+/**
  * @returns {string} Body markup.
  */
 function chatBody() {
@@ -45,9 +68,11 @@ function chatBody() {
     '</section>',
     '</main>',
     '<footer class="composer">',
-    '<div class="model-row"><span class="model-label">Thinker</span><select id="thinkerSel" aria-label="Thinker model"><option value="">Loading models…</option></select>',
-    '<span class="model-label">Doer</span><select id="doerSel" aria-label="Doer model"><option value="">Loading models…</option></select>',
-    '<span class="model-label">Reviewer</span><select id="reviewerSel" aria-label="Reviewer model"><option value="">Loading models…</option></select></div>',
+    '<div class="model-row">',
+    pickerHtml('thinker', 'Thinker'),
+    pickerHtml('doer', 'Doer'),
+    pickerHtml('reviewer', 'Reviewer'),
+    '</div>',
     '<div class="input-box">',
     '<textarea id="input" rows="1" placeholder="Message Axiom… (Enter to send)"></textarea>',
     '<button id="send" class="send-btn" title="Send" aria-label="Send" disabled>',

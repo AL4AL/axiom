@@ -65,13 +65,13 @@ function renderProvidersForm(nonce, providers) {
     'document.getElementById("saveProvider").addEventListener("click",()=>vscode.postMessage({type:"saveProvider",value:{apiKey:document.getElementById("apiKey").value,thinkerModel:document.getElementById("thinkerModel").value,doerModel:document.getElementById("doerModel").value,searchMode:document.getElementById("searchMode").value,cacheTtl:document.getElementById("cacheTtl").value}}));',
     'window.addEventListener("message",e=>{const d=e.data||{};if(d.type!=="models")return;',
     'const list=document.getElementById("models");list.replaceChildren();',
-    '(d.models||[]).slice(0,50).forEach(m=>{const li=document.createElement("li");li.textContent=m;list.append(li)});});',
+    '(d.models||[]).slice(0,50).forEach(m=>{const li=document.createElement("li");li.textContent=(m&&m.id)||String(m);list.append(li)});});',
     '</' + 'script>',
   ];
   return lines.join('');
 }
 
-/** Fetches /models for one provider (typed key wins, else the saved secret). @param {{secrets: {get: Function}}} context Extension context. @param {string} providerId Provider id. @param {string} [baseUrl] Form base URL. @param {string} [formKey] Form key. @returns {Promise<{ok: boolean, models?: string[], error?: string}>} Outcome. */
+/** Fetches /models for one provider (typed key wins, else the saved secret). @param {{secrets: {get: Function}}} context Extension context. @param {string} providerId Provider id. @param {string} [baseUrl] Form base URL. @param {string} [formKey] Form key. @returns {Promise<{ok: boolean, models?: Array<unknown>, error?: string}>} Outcome. */
 async function fetchModels(context, providerId, baseUrl, formKey) {
   const id = providerId ?? 'openrouter';
   const secret = secretKeyFor(id);

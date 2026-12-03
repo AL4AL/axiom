@@ -1,18 +1,19 @@
 /**
  * Chat webview client script (runs inside the webview, nonce-CSP).
  * Pure DOM wiring: send, Enter handling, chips, welcome visibility,
- * and message rendering with minimal escaped markdown. No modules.
+ * message rendering, and Kilo-style model pickers (search, price,
+ * context) per Thinker/Doer/Reviewer role. No modules.
  */
 
 /**
- * @returns {string} Client script body (without <script> tags).
+ * @returns {string[]} Core chat script lines (messages, input, chips).
  */
-function chatScript() {
+function coreLines() {
   const lines = [
     'const vscode=acquireVsCodeApi();',
     'const $=id=>document.getElementById(id);',
     'const input=$("input"),send=$("send"),list=$("messages"),empty=$("empty"),status=$("status");',
-    'const sels={thinker:$("thinkerSel"),doer:$("doerSel"),reviewer:$("reviewerSel")};',
+    'const roles=["thinker","doer","reviewer"];',
     'function esc(s){return String(s??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}',
     'function md(s){',
     'const code=[];s=esc(s).replace(/```([\\s\\S]*?)```/g,(m,c)=>{code.push(c);return "\\u0001"+(code.length-1)+"\\u0001"});',
@@ -36,30 +37,80 @@ function chatScript() {
     'input.addEventListener("input",()=>{autosize();syncSend()});',
     'input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMsg()}});',
     'document.querySelectorAll(".chip").forEach(b=>b.addEventListener("click",()=>{input.value=b.textContent.trim();autosize();syncSend();input.focus()}));',
-    'function fillOptions(sel,groups){',
-    'sel.replaceChildren();',
-    'if(!groups.length){const o=document.createElement("option");o.value="";o.textContent="No models — connect a provider in Settings";sel.append(o);return}',
-    'groups.forEach(g=>{const og=document.createElement("optgroup");og.label=g.label;',
-    '(g.models||[]).forEach(m=>{const o=document.createElement("option");o.value=g.provider+"|"+m;o.textContent=m;og.append(o)});sel.append(og)});}',
-    'function fillSelect(sel,groups,want,allowDisabled){',
-    'fillOptions(sel,groups);',
-    'if(allowDisabled){const o=document.createElement("option");o.value="disabled";o.textContent="Disabled";sel.prepend(o)}',
-    'const val=want||"";',
-    'if([...sel.options].some(o=>o.value===val)){sel.value=val;return}',
-    'if(val&&val!=="disabled"){const modelId=val.split("|")[1];',
-    'if(modelId){const o=document.createElement("option");o.value=val;o.textContent=modelId+" (saved)";sel.append(o);sel.value=val;return}}',
-    'sel.selectedIndex=allowDisabled?1:0;}',
-    'function renderModels(d){',
-    'const groups=d.groups||[];',
-    'vscode.setState({groups,active:d.active||null});',
-    'fillSelect(sels.thinker,groups,d.active?.thinker?d.active.thinker.provider+"|"+d.active.thinker.modelId:"",false);',
-    'fillSelect(sels.doer,groups,d.active?.doer?d.active.doer.provider+"|"+d.active.doer.modelId:"",false);',
-    'const rev=d.active?.reviewer;',
-    'fillSelect(sels.reviewer,groups,rev?rev.provider+"|"+rev.modelId:"disabled",true);}',
-    'for(const[role,sel]of Object.entries(sels)){',
-    'sel.addEventListener("change",()=>{',
-    'if(sel.value==="disabled"){vscode.postMessage({type:"selectModel",role,disabled:true});return}',
-    'const[provider,modelId]=sel.value.split("|");if(modelId)vscode.postMessage({type:"selectModel",role,provider,modelId});});}',
+  ];
+  return lines;
+}
+
+/**
+ * @returns {string[]} Picker head lines (state, formatting, labels).
+ */
+function headLines() {
+  const lines = [
+    'const picks={};for(const r of roles)picks[r]={btn:$(r+"Btn"),cur:$(r+"Cur"),pop:$(r+"Pop"),search:$(r+"Search"),listEl:$(r+"List")};',
+    'let catalog=null,openRole=null,hi=0,visible=[];',
+    'function mid(m){return typeof m==="string"?m:(m&&m.id)||""}',
+    'function mname(m){if(typeof m==="string")return m;return m&&m.name&&m.name!==m.id?m.name:mid(m)}',
+    'function trimNum(v){return v%1===0?String(v):v.toFixed(1)}',
+    'function fmtCtx(n){if(n>=1000000)return trimNum(n/1000000)+"M";if(n>=1000)return trimNum(n/1000)+"K";return String(n)}',
+    'function fmtPrice(per1M){if(per1M<0)return "—";if(per1M===0)return "Free";if(per1M<0.01)return "$"+per1M.toFixed(4)+"/1M";return "$"+per1M.toFixed(2)+"/1M"}',
+    'function priceText(m){if(!m||typeof m!=="object")return "";const p=m.promptPrice,c=m.completionPrice;if(p==null&&c==null)return "";if((p||0)===0&&(c||0)===0)return "Free";const parts=[];if(p!=null)parts.push(fmtPrice(p*1000000)+" in");if(c!=null)parts.push(fmtPrice(c*1000000)+" out");return parts.join(" · ")}',
+    'function metaText(m){const id=mid(m),name=mname(m),parts=[];if(name!==id)parts.push(id);if(m&&m.contextLength)parts.push(fmtCtx(m.contextLength)+" context");const pr=priceText(m);if(pr)parts.push(pr);return parts.join(" · ")}',
+    'function activeFor(role){if(!catalog||!catalog.active)return null;return catalog.active[role]||null}',
+    'function findModel(provider,modelId){if(!catalog)return null;const g=(catalog.groups||[]).find(x=>x.provider===provider);if(!g)return null;return (g.models||[]).find(m=>mid(m)===modelId)||null}',
+    'function buttonLabel(role){if(!catalog)return "Loading models…";const a=activeFor(role);if(role==="reviewer"&&!a)return "Disabled";if(!a||!a.modelId)return "No models — connect a provider";const found=findModel(a.provider,a.modelId);return mname(found||a.modelId)+(found?"":" (saved)")}',
+    'function renderButtons(){for(const r of roles)picks[r].cur.textContent=buttonLabel(r)}',
+  ];
+  return lines;
+}
+
+/**
+ * @returns {string[]} Picker render lines (groups, rows, list, catalog).
+ */
+function renderLines() {
+  const lines = [
+    'function groupsWithSaved(role){const groups=(catalog&&catalog.groups)||[];const a=activeFor(role);const out=groups.map(g=>({provider:g.provider,label:g.label,models:(g.models||[]).slice()}));if(!a||!a.modelId)return out;const hit=out.some(g=>g.provider===a.provider&&(g.models||[]).some(m=>mid(m)===a.modelId));if(hit)return out;const saved={id:a.modelId,name:a.modelId,contextLength:null,promptPrice:null,completionPrice:null};const g=out.find(x=>x.provider===a.provider);if(g)g.models.push(saved);else out.unshift({provider:a.provider,label:a.provider,models:[saved]});return out}',
+    'function matches(m,label,q){if(!q)return true;const k=q.toLowerCase();return mid(m).toLowerCase().includes(k)||mname(m).toLowerCase().includes(k)||String(label||"").toLowerCase().includes(k)}',
+    'function buildItem(role,provider,model,isActive){',
+    'const b=document.createElement("button");b.type="button";b.className="model-item"+(isActive?" active":"");b.dataset.provider=provider;b.dataset.model=mid(model);b.setAttribute("role","option");b.setAttribute("aria-selected",String(isActive));',
+    'const top=document.createElement("span");top.className="model-item-top";',
+    'const nm=document.createElement("span");nm.className="model-name";nm.textContent=mname(model)+(findModel(provider,mid(model))?"":" (saved)");top.append(nm);',
+    'if(isActive){const ck=document.createElement("span");ck.className="model-check";ck.textContent="✓";top.append(ck)}',
+    'b.append(top);const meta=metaText(model);',
+    'if(meta){const mt=document.createElement("span");mt.className="model-meta";mt.textContent=meta;b.append(mt)}',
+    'b.addEventListener("click",()=>choose(role,provider,mid(model)));return b}',
+    'function disabledRow(role){',
+    'const b=document.createElement("button");b.type="button";b.className="model-item disabled"+(activeFor(role)?"":" active");b.dataset.provider="";b.dataset.model="disabled";b.setAttribute("role","option");b.setAttribute("aria-selected",String(!activeFor(role)));',
+    'const top=document.createElement("span");top.className="model-item-top";const nm=document.createElement("span");nm.className="model-name";nm.textContent="Disabled";top.append(nm);',
+    'if(!activeFor(role)){const ck=document.createElement("span");ck.className="model-check";ck.textContent="✓";top.append(ck)}',
+    'b.append(top);const mt=document.createElement("span");mt.className="model-meta";mt.textContent="Reviewer is off — chat is unaffected";b.append(mt);',
+    'b.addEventListener("click",()=>chooseDisabled(role));return b}',
+    'function emptyRow(text){const d=document.createElement("div");d.className="model-empty";d.textContent=text;return d}',
+    'function appendItem(role,g,m,listEl){const a=activeFor(role);const isActive=!!(a&&a.provider===g.provider&&a.modelId===mid(m));listEl.append(buildItem(role,g.provider,m,isActive));visible.push({provider:g.provider,modelId:mid(m)})}',
+    'function renderGroup(role,g,q,listEl){const models=(g.models||[]).filter(m=>matches(m,g.label,q));if(!models.length)return;const h=document.createElement("div");h.className="model-group";h.textContent=g.label;listEl.append(h);for(const m of models)appendItem(role,g,m,listEl)}',
+    'function renderList(role){const p=picks[role],q=p.search.value.trim(),listEl=p.listEl;listEl.replaceChildren();visible=[];if(!catalog){listEl.append(emptyRow("Loading models…"));return}renderListGroups(role,q,listEl)}',
+    'function renderListGroups(role,q,listEl){const groups=groupsWithSaved(role);let any=false;if(role==="reviewer"&&(!q||"disabled".includes(q.toLowerCase()))){listEl.append(disabledRow(role));visible.push({disabled:true});any=true}for(const g of groups){const before=visible.length;renderGroup(role,g,q,listEl);if(visible.length>before)any=true}if(!any)listEl.append(emptyRow(q?"No models match: "+q:"No models — connect a provider in Settings"));applyHi()}',
+    'function renderModels(d){catalog=d;vscode.setState({groups:d.groups||[],active:d.active||null});renderButtons();if(openRole&&!picks[openRole].pop.hidden)renderList(openRole)}',
+  ];
+  return lines;
+}
+
+/**
+ * @returns {string[]} Picker wire lines (open/close, keys, messages).
+ */
+function wireLines() {
+  const lines = [
+    'function applyHi(){if(!openRole)return;const items=[...picks[openRole].listEl.querySelectorAll(".model-item")];items.forEach((el,i)=>el.classList.toggle("highlight",i===hi));const cur=items[hi];if(cur)cur.scrollIntoView({block:"nearest"})}',
+    'function setHi(i){if(!visible.length)return;hi=(i+visible.length)%visible.length;applyHi()}',
+    'function defaultHi(role){const a=activeFor(role);if(role==="reviewer"&&!a)return 0;const idx=visible.findIndex(v=>a&&!v.disabled&&v.provider===a.provider&&v.modelId===a.modelId);return idx>=0?idx:0}',
+    'function choose(role,provider,modelId){vscode.postMessage({type:"selectModel",role,provider,modelId});closePop();picks[role].btn.focus()}',
+    'function chooseDisabled(role){vscode.postMessage({type:"selectModel",role,disabled:true});closePop();picks[role].btn.focus()}',
+    'function pickHi(role){const v=visible[hi];if(!v)return;if(v.disabled)chooseDisabled(role);else choose(role,v.provider,v.modelId)}',
+    'function openPop(role){closePop();openRole=role;const p=picks[role];p.pop.hidden=false;p.btn.setAttribute("aria-expanded","true");p.search.value="";renderList(role);hi=defaultHi(role);applyHi();p.search.focus()}',
+    'function closePop(){if(!openRole)return;const p=picks[openRole];p.pop.hidden=true;p.btn.setAttribute("aria-expanded","false");openRole=null;visible=[]}',
+    'for(const r of roles){const p=picks[r];p.btn.addEventListener("click",()=>{if(openRole===r)closePop();else openPop(r)});p.search.addEventListener("input",()=>{hi=0;renderList(r)});p.search.addEventListener("keydown",e=>onSearchKey(e,r))}',
+    'function onSearchKey(e,r){if(e.key==="ArrowDown"){e.preventDefault();setHi(hi+1);return}if(e.key==="ArrowUp"){e.preventDefault();setHi(hi-1);return}if(e.key==="Enter"){e.preventDefault();pickHi(r);return}if(e.key==="Escape"){e.preventDefault();closePop();picks[r].btn.focus()}}',
+    'document.addEventListener("click",e=>{if(openRole&&!e.target.closest(".model-pick"))closePop()});',
+    'document.addEventListener("keydown",e=>{if(e.key==="Escape"&&openRole){const r=openRole;closePop();picks[r].btn.focus()}});',
     'window.addEventListener("message",e=>{',
     'const d=e.data||{};if(d.type==="models"){renderModels(d);return}',
     'if(d.type==="clear"){list.replaceChildren();showWelcome();return}',
@@ -69,7 +120,14 @@ function chatScript() {
     'vscode.postMessage({type:"modelsRequest"});',
     'input.focus();autosize();syncSend();showWelcome();scroll();',
   ];
-  return lines.join('\n');
+  return lines;
+}
+
+/**
+ * @returns {string} Client script body (without <script> tags).
+ */
+function chatScript() {
+  return [coreLines(), headLines(), renderLines(), wireLines()].flat().join('\n');
 }
 
 /**

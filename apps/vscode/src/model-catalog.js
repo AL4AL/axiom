@@ -18,7 +18,7 @@ const { fetchProviderModels } = require('./provider-fetch');
  * @param {{}} cfg - Saved `axiom.providers`.
  * @param {string} apiKey - Resolved key ('' when keyless or unset).
  * @param {Function} fetchImpl - Injected fetch.
- * @returns {Promise<{provider: string, label: string, models: string[]}|null>} Group or null.
+ * @returns {Promise<{provider: string, label: string, models: Array<{id: string, name: string, contextLength: number|null, promptPrice: number|null, completionPrice: number|null}>}|null>} Group or null.
  */
 async function fetchGroup(def, cfg, apiKey, fetchImpl) {
   if (!isProviderEnabled(def.id, cfg)) return null;
@@ -36,7 +36,7 @@ async function fetchGroup(def, cfg, apiKey, fetchImpl) {
 
 /**
  * @param {{getProviders?: Function, getSecret?: Function, fetchImpl?: Function}} [deps] - Injected readers.
- * @returns {Promise<{groups: Array<{provider: string, label: string, models: string[]}>, active: {thinker: object, doer: object, reviewer: object|null}}>} Catalog.
+ * @returns {Promise<{groups: Array<{provider: string, label: string, models: Array<unknown>}>, active: {thinker: object, doer: object, reviewer: object|null}}>} Catalog.
  */
 async function buildModelCatalog(deps) {
   const cfg = /** @type {Record<string, unknown>} */ (deps?.getProviders?.() ?? {});
@@ -128,7 +128,7 @@ function activeFrom(cfg) {
 function createModelSync(deps) {
   const vscode = deps?.vscode;
   const context = deps?.context;
-  /** @type {{groups: Array<{provider: string, label: string, models: string[]}>, active: {thinker: object, doer: object, reviewer: object|null}}|null} */
+  /** @type {{groups: Array<{provider: string, label: string, models: Array<unknown>}>, active: {thinker: object, doer: object, reviewer: object|null}}|null} */
   let cached = null;
   let seq = 0;
   /**
@@ -143,7 +143,7 @@ function createModelSync(deps) {
   }
   /**
    * Posts a catalog snapshot to the chat view.
-   * @param {{groups: Array<{provider: string, label: string, models: string[]}>, active: {thinker: object, doer: object, reviewer: object|null}}} catalog - Catalog to post.
+   * @param {{groups: Array<{provider: string, label: string, models: Array<unknown>}>, active: {thinker: object, doer: object, reviewer: object|null}}} catalog - Catalog to post.
    * @returns {Promise<void>} Post outcome.
    */
   async function postCatalog(catalog) {

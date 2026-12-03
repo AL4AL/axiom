@@ -41,9 +41,9 @@ describe('model sync cache', () => {
       cfg = { doerModel: 'llama-v1', activeProvider: 'llamaCpp', llamaCppEnabled: true };
       await sync.push();
       assert.equal(posted.length, 3);
-      assert.equal(posted[1].groups[0].models[0], 'llama-v1');
+      assert.equal(posted[1].groups[0].models[0].id, 'llama-v1');
       assert.equal(posted[1].active.doer.modelId, 'llama-v1');
-      assert.equal(posted[2].groups[0].models[0], 'llama-v2');
+      assert.equal(posted[2].groups[0].models[0].id, 'llama-v2');
       assert.equal(posted[2].active.doer.modelId, 'llama-v1');
     } finally {
       globalThis.fetch = oldFetch;

@@ -188,7 +188,7 @@ const SHELL_SCRIPT = [
   'setBusy(p,false);setStatus(p,d.ok?(d.op==="save"?"Saved.":"Done."):("Error: "+(d.error||"Something went wrong.")),!d.ok);',
   'if(d.ok&&d.op==="save"){const k=document.getElementById("apiKey-"+p);if(k){k.value="";k.placeholder="••••••••••";}}return;}',
   'if(d.type!=="models"||!d.provider)return;const list=document.getElementById("models-"+d.provider);if(!list)return;list.replaceChildren();',
-  '(d.models||[]).slice(0,50).forEach(m=>{const li=document.createElement("li");li.textContent=m;list.append(li);});});',
+  '(d.models||[]).slice(0,50).forEach(m=>{const li=document.createElement("li");li.textContent=(m&&m.id)||String(m);list.append(li);});});',
   'apply();',
 ].join('\n');
 

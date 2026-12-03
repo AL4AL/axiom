@@ -41,7 +41,10 @@ describe('provider /models fetch', () => {
       timeoutMs: 1000,
     });
     assert.equal(out.ok, true);
-    assert.deepEqual(out.models, ['llama3.1:latest']);
+    assert.deepEqual(
+      (out.models ?? []).map((m) => m.id),
+      ['llama3.1:latest']
+    );
   });
 
   it('requires a key for OpenRouter but not for locals', async () => {
@@ -157,17 +160,19 @@ describe('keyless local chat completions', () => {
 });
 
 describe('role selects and per-role routing', () => {
-  it('chat HTML has Thinker/Doer/Reviewer selects; Reviewer offers Disabled', () => {
+  it('chat HTML has Thinker/Doer/Reviewer pickers; Reviewer offers Disabled', () => {
     const { buildChatHtml } = require('../apps/vscode/src/webview-provider');
     const html = buildChatHtml({ nonce: 'n' });
-    for (const id of ['thinkerSel', 'doerSel', 'reviewerSel']) {
+    for (const id of ['thinkerBtn', 'doerBtn', 'reviewerBtn']) {
       assert.match(html, new RegExp(`id="${id}"`));
     }
     assert.match(html, /Thinker/);
     assert.match(html, /Doer/);
     assert.match(html, /Reviewer/);
-    assert.match(html, /o\.textContent="Disabled"/);
+    assert.match(html, /Search models/);
+    assert.match(html, /nm\.textContent="Disabled"/);
     assert.match(html, /role,provider,modelId/);
+    assert.match(html, /disabled:true/);
   });
 
   it('roles route to independent endpoints; disabled reviewer fails fast', async () => {

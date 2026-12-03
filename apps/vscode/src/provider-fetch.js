@@ -15,16 +15,65 @@ function modelsUrl(baseUrl) {
 }
 
 /**
+ * @param {unknown} value - Raw pricing field (string or number).
+ * @returns {number|null} Per-token price or null when missing.
+ */
+function priceOf(value) {
+  const n = typeof value === 'string' || typeof value === 'number' ? Number(value) : Number.NaN;
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * @param {unknown} value - Raw context length field.
+ * @returns {number|null} Token count or null when missing.
+ */
+function contextOf(value) {
+  return typeof value === 'number' && value > 0 ? Math.floor(value) : null;
+}
+
+/**
+ * @param {unknown} entry - One /models entry.
+ * @returns {{id: string, name: string, contextLength: number|null, promptPrice: number|null, completionPrice: number|null}|null} Model or null.
+ */
+function modelOf(entry) {
+  const rec = /** @type {Record<string, unknown>} */ (entry ?? {});
+  const id = String(rec.id ?? '').trim();
+  if (!id) return null;
+  const pricing = /** @type {Record<string, unknown>} */ (rec.pricing ?? {});
+  return {
+    id,
+    name: String(rec.name ?? id),
+    contextLength: contextOf(rec.context_length ?? rec.contextLength),
+    promptPrice: priceOf(pricing.prompt),
+    completionPrice: priceOf(pricing.completion),
+  };
+}
+
+/**
+ * Parses /models into rich model metadata (OpenRouter prices + context;
+ * locals typically carry id only). Capped at 100 entries.
+ * @param {unknown} body - Parsed /models JSON body.
+ * @returns {Array<{id: string, name: string, contextLength: number|null, promptPrice: number|null, completionPrice: number|null}>} Models.
+ */
+function modelsFrom(body) {
+  const rec = /** @type {Record<string, unknown>} */ (body ?? {});
+  const data = /** @type {Array<Record<string, unknown>>} */ (rec?.data ?? []);
+  /** @type {Array<{id: string, name: string, contextLength: number|null, promptPrice: number|null, completionPrice: number|null}>} */
+  const out = [];
+  for (const entry of data) {
+    const model = modelOf(entry);
+    if (model) out.push(model);
+    if (out.length >= 100) break;
+  }
+  return out;
+}
+
+/**
  * @param {unknown} body - Parsed /models JSON body.
  * @returns {string[]} Model ids (capped at 100).
  */
 function idsFrom(body) {
-  const rec = /** @type {Record<string, unknown>} */ (body ?? {});
-  const data = /** @type {Array<Record<string, unknown>>} */ (rec?.data ?? []);
-  return data
-    .map((entry) => String(entry.id ?? ''))
-    .filter(Boolean)
-    .slice(0, 100);
+  return modelsFrom(body).map((model) => model.id);
 }
 
 /**
@@ -40,7 +89,7 @@ function timeoutSignal(ms) {
 /**
  * Fetches a provider's model list.
  * @param {{providerId?: string, baseUrl?: string, apiKey?: string, fetchImpl?: Function, timeoutMs?: number}} opts - Fetch options.
- * @returns {Promise<{ok: boolean, models?: string[], error?: string}>} Outcome.
+ * @returns {Promise<{ok: boolean, models?: Array<{id: string, name: string, contextLength: number|null, promptPrice: number|null, completionPrice: number|null}>, error?: string}>} Outcome.
  */
 async function fetchProviderModels(opts) {
   const def = getProvider(opts?.providerId ?? 'openrouter');
@@ -55,9 +104,9 @@ async function fetchProviderModels(opts) {
   );
   if (!res?.ok) return { ok: false, error: 'Fetch failed — check the key and connection.' };
   const body = res.json ? await res.json().catch(() => ({})) : {};
-  const models = idsFrom(body);
+  const models = modelsFrom(body);
   if (models.length === 0) return { ok: false, error: 'No models returned.' };
   return { ok: true, models };
 }
 
-module.exports = { fetchProviderModels, idsFrom, modelsUrl };
+module.exports = { fetchProviderModels, idsFrom, modelsFrom, modelsUrl };
