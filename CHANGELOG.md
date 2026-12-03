@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.2 - Save feedback and saved-key dots
+- Save/Fetch/Test buttons now disable with "Saving…/Fetching…/Testing…" until the extension replies, then re-enable showing "Saved."/"Done." or "Error: …" inline (status line per card, live region). Saving also clears the key field to dots placeholder
+- Providers page shows "••••••••••" placeholder when SecretStorage already holds a key (presence check on panel open via `hasSavedKeys`), so a reload distinguishes saved vs empty without ever rendering the key itself
+
 ## 0.5.1 - One bundled Axiom sound everywhere
 - All four notification kinds (`complete`, `needsYou`, `error`, `batch`) now play the same bundled `media/sounds/complete-axiom.wav` (Mixkit #2870, 0.78 s). OS system sounds (Glass/Ping/Basso/freedesktop) are removed — the Settings Test button plays the bundled file
 - Windows playback switched from `SystemSounds` to `SoundPlayer` on the bundled WAV; macOS `afplay` volume and Linux `paplay`/`aplay` selection unchanged

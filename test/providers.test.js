@@ -197,3 +197,23 @@ describe('role selects and per-role routing', () => {
     assert.match(String(missing.error), /unknown-role:reviewer/);
   });
 });
+
+describe('saved-key indicators', () => {
+  it('hasSavedKeys reflects SecretStorage presence per provider', async () => {
+    const { hasSavedKeys } = require('../apps/vscode/src/provider-catalog');
+    const flags = await hasSavedKeys({
+      get: async (/** @type {string} */ id) => (id === 'axiom.apiKey' ? 'sk-or-x' : ''),
+    });
+    assert.deepEqual(flags, { openrouter: true, llamaCpp: false, ollama: false });
+  });
+
+  it('providers pane shows dots placeholder when a key is saved, never the key', () => {
+    const { renderProvidersPane } = require('../apps/vscode/src/providers-pane');
+    const saved = renderProvidersPane({}, { openrouter: true, llamaCpp: false, ollama: false });
+    assert.match(saved, /id="apiKey-openrouter"[^>]*placeholder="••••••••••"/);
+    assert.match(saved, /id="status-openrouter" class="status"/);
+    assert.equal(saved.includes('sk-or-x'), false);
+    const fresh = renderProvidersPane({}, {});
+    assert.match(fresh, /id="apiKey-openrouter"[^>]*placeholder="sk-or-…"/);
+  });
+});

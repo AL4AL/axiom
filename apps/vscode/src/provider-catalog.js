@@ -95,6 +95,26 @@ function baseUrlKeyFor(id) {
   return `${id}BaseUrl`;
 }
 
+/**
+ * Checks which providers already have a saved key in SecretStorage, so the
+ * settings page can show placeholder dots instead of a blank field.
+ * @param {{get: Function}} secrets - Extension secrets store.
+ * @returns {Promise<Record<string, boolean>>} Per-provider hasKey flags.
+ */
+async function hasSavedKeys(secrets) {
+  /** @type {Record<string, boolean>} */
+  const out = {};
+  for (const def of PROVIDERS) {
+    if (!def.secret) {
+      out[def.id] = false;
+      continue;
+    }
+    const value = await secrets.get(def.secret);
+    out[def.id] = Boolean(value && String(value).length > 0);
+  }
+  return out;
+}
+
 module.exports = {
   PROVIDERS,
   getProvider,
@@ -102,4 +122,5 @@ module.exports = {
   normalizeBaseUrl,
   baseUrlFor,
   baseUrlKeyFor,
+  hasSavedKeys,
 };

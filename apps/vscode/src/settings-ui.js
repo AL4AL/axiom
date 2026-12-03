@@ -8,7 +8,7 @@ const {
   renderSoundsSection,
 } = require('./settings-shell');
 const { renderSidebar } = require('./settings-nav');
-const { getProvider, secretKeyFor, normalizeBaseUrl } = require('./provider-catalog');
+const { getProvider, secretKeyFor, normalizeBaseUrl, hasSavedKeys } = require('./provider-catalog');
 const { fetchProviderModels } = require('./provider-fetch');
 
 /**
@@ -112,17 +112,16 @@ async function fetchModels(context, providerId, baseUrl, formKey) {
 }
 
 /**
- * Registers the sounds panel command. `vscode` is required lazily so this
- * module stays importable and unit-testable outside the extension host.
+ * Registers the sounds panel command (`vscode` lazy so the module stays testable).
  * @param {vscode.ExtensionContext} _context
  * @param {{readConfig?: Function, readProvidersConfig?: Function, onProvidersChanged?: Function}} [helpers]
- * @returns {vscode.Disposable} For context.subscriptions.
+ * @returns {vscode.Disposable}
  */
 function registerSettingsUi(_context, helpers) {
   const vscode = require('vscode');
   const readConfig = helpers?.readConfig ?? (() => ({}));
   const readProvidersConfig = helpers?.readProvidersConfig ?? (() => ({}));
-  const command = vscode.commands.registerCommand('axiom.openSettingsUi', () => {
+  const command = vscode.commands.registerCommand('axiom.openSettingsUi', async () => {
     const nonce = crypto.randomBytes(16).toString('base64');
     const panel = vscode.window.createWebviewPanel(
       'axiomSettings',
@@ -130,10 +129,11 @@ function registerSettingsUi(_context, helpers) {
       { viewColumn: vscode.ViewColumn.One, preserveFocus: true },
       { enableScripts: true, retainContextWhenHidden: true }
     );
+    const hasKeys = await hasSavedKeys(_context.secrets).catch(() => ({}));
     const html = renderSettingsPanel({
       sidebarHtml: renderSidebar('providers'),
       panes: {
-        providers: renderProvidersPane(readProvidersConfig()),
+        providers: renderProvidersPane(readProvidersConfig(), hasKeys),
         models: renderModelsPane(readProvidersConfig()),
         notifications: renderSoundsSection(readConfig()),
       },
@@ -141,6 +141,9 @@ function registerSettingsUi(_context, helpers) {
       nonce,
     });
     panel.webview.html = html;
+    /** @param {string} provider @param {string} op @param {boolean} ok @param {string|undefined} [error] */
+    const postResult = (provider, op, ok, error) =>
+      panel.webview.postMessage({ type: 'providerResult', provider, op, ok, error });
     panel.webview.onDidReceiveMessage((message) => {
       if (message?.type === 'test') core.playSound('complete', readConfig());
       if (message?.type === 'save') {
@@ -151,10 +154,19 @@ function registerSettingsUi(_context, helpers) {
       const providerId = message?.provider ?? message?.value?.provider ?? 'openrouter';
       const formKey = message?.apiKey ?? message?.value?.apiKey;
       const formBaseUrl = message?.baseUrl ?? message?.value?.baseUrl;
-      if (message?.type === 'saveProvider')
-        void saveProvider(_context, message.value ?? message).then(() =>
-          helpers?.onProvidersChanged?.()
-        );
+      if (message?.type === 'saveProvider') {
+        const target = message?.provider ?? message?.value?.provider ?? '';
+        void saveProvider(_context, message.value ?? message)
+          .then(() => {
+            helpers?.onProvidersChanged?.();
+            postResult(target, 'save', true);
+          })
+          .catch((error) => {
+            const text = error instanceof Error ? error.message : String(error);
+            postResult(target, 'save', false, text);
+            vscode.window.showErrorMessage(`Could not save provider: ${text}`);
+          });
+      }
       if (message?.type === 'fetchModels')
         void fetchModels(_context, providerId, formBaseUrl, formKey).then((result) => {
           if (result.ok)
@@ -165,11 +177,13 @@ function registerSettingsUi(_context, helpers) {
             });
           const text = result.ok ? `Fetched ${result.models?.length ?? 0} models.` : result.error;
           vscode.window.showInformationMessage(String(text ?? 'Fetch failed.'));
+          postResult(providerId, 'fetch', result.ok, result.error);
         });
       if (message?.type === 'testConnection')
         void fetchModels(_context, providerId, formBaseUrl, formKey).then((result) => {
           const text = result.ok ? 'Connection OK.' : result.error;
           vscode.window.showInformationMessage(String(text ?? 'Connection failed.'));
+          postResult(providerId, 'test', result.ok, result.error);
         });
     });
   });

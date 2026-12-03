@@ -125,3 +125,21 @@ test('providers pane lists all three providers; Ollama keyless, others have key/
   assert.match(providers, /Test connection/);
   assert.equal(providers.includes('id="apiKey-ollama"'), false);
 });
+
+test('settings shell: Save busy disables until providerResult, then clears the key field', () => {
+  const html = settingsShell.renderSettingsPanel({
+    sidebarHtml: settingsNav.renderSidebar('providers'),
+    panes: {
+      providers: settingsShell.renderProvidersPane(),
+      models: settingsShell.renderModelsPane({}),
+      notifications: settingsShell.renderSoundsSection({}),
+    },
+    activeId: 'providers',
+    nonce: 'N',
+  });
+  for (const snippet of ['setBusy(p,true,"Saving…")', 'providerResult', 'Saving…', 'status-']) {
+    assert.match(html, new RegExp(snippet.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  }
+  assert.match(html, /button:disabled/);
+  assert.match(html, /k\.placeholder/);
+});
