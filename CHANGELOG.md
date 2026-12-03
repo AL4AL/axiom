@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1 - One bundled Axiom sound everywhere
+- All four notification kinds (`complete`, `needsYou`, `error`, `batch`) now play the same bundled `media/sounds/complete-axiom.wav` (Mixkit #2870, 0.78 s). OS system sounds (Glass/Ping/Basso/freedesktop) are removed — the Settings Test button plays the bundled file
+- Windows playback switched from `SystemSounds` to `SoundPlayer` on the bundled WAV; macOS `afplay` volume and Linux `paplay`/`aplay` selection unchanged
+
 ## 0.5.0 - Separate Thinker, Doer, and Reviewer selects
 - Chat composer now has three role selects (Thinker, Doer, Reviewer), each grouping every configured provider's models. Doer is the chat model; Thinker and Reviewer route independently, so roles can sit on different providers
 - Reviewer select has a Disabled option that turns the role off (`reviewerEnabled: false`); the router omits disabled reviewers so calls fail fast instead of silently falling back

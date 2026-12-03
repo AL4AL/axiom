@@ -29,7 +29,7 @@ test('approval gate: request chimes needsYou when the dialog would show', async 
   assert.equal(result.ok, false);
   assert.equal(result.error, 'approval-required');
   assert.equal(mock.calls.length, 1);
-  assert.match(mock.calls[0].args.join(' '), /Ping\.aiff/);
+  assert.match(mock.calls[0].args.join(' '), /complete-axiom\.wav/);
 });
 
 test('approval gate: delegates to the injected resolver after chiming', async () => {

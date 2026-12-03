@@ -1,35 +1,24 @@
 const childProcess = require('node:child_process');
 const nodeFs = require('node:fs');
+const nodePath = require('node:path');
 
 /**
  * Sound notifications (Feature 17): 4 kinds only, fire-and-forget, never throws.
+ * All kinds share one bundled file (media/sounds/complete-axiom.wav).
  * Pure core package (Node builtins only, no `vscode`). Runtime only, no session log.
  */
 
 const SoundKinds = ['complete', 'needsYou', 'error', 'batch'];
 
-const darwinFiles = {
-  complete: '/System/Library/Sounds/Glass.aiff',
-  batch: '/System/Library/Sounds/Glass.aiff',
-  needsYou: '/System/Library/Sounds/Ping.aiff',
-  error: '/System/Library/Sounds/Basso.aiff',
-};
-
-const linuxFiles = {
-  complete: '/usr/share/sounds/freedesktop/stereo/complete.oga',
-  batch: '/usr/share/sounds/freedesktop/stereo/complete.oga',
-  needsYou: '/usr/share/sounds/freedesktop/stereo/dialog.oga',
-  error: '/usr/share/sounds/freedesktop/stereo/error.oga',
-};
-
-const windowsSounds = {
-  complete: 'Asterisk',
-  batch: 'Asterisk',
-  needsYou: 'Exclamation',
-  error: 'Hand',
-};
-
 const linuxPlayers = ['paplay', 'aplay', 'pw-play'];
+
+/**
+ * Absolute path to the bundled Axiom sound (same file for every kind).
+ * @returns {string} Bundled WAV path.
+ */
+function bundledSoundFile() {
+  return nodePath.join(__dirname, '..', '..', 'media', 'sounds', 'complete-axiom.wav');
+}
 
 /**
  * @typedef {{enabled: boolean, onComplete: boolean, onNeedsYou: boolean, onError: boolean, onBatchComplete: boolean, cooldownMs: number|null, volume: number|null}} SoundsConfig
@@ -79,7 +68,7 @@ function parseSoundsConfig(raw) {
 }
 
 /**
- * Picks the built-in system sound. Volume applies on macOS only; others ignore it.
+ * Picks the OS player for the bundled Axiom sound. Volume applies on macOS only; others ignore it.
  * @param {SoundKind} kind
  * @param {string} platform - e.g. 'darwin', 'linux', 'win32'
  * @param {number|null} [volume]
@@ -89,20 +78,22 @@ function parseSoundsConfig(raw) {
 function resolvePlayer(platform, kind, volume, exists) {
   if (!SoundKinds.includes(kind)) return null;
   const existsFn = exists ?? defaultExists;
+  const file = bundledSoundFile();
   if (platform === 'darwin') {
     const args = [];
     if (typeof volume === 'number' && Number.isFinite(volume)) {
       args.push('-v', String(Math.min(100, Math.max(0, volume)) / 100));
     }
-    args.push(darwinFiles[kind]);
+    args.push(file);
     return { command: 'afplay', args };
   }
   if (platform === 'linux') {
     const command = linuxPlayers.find((player) => existsFn(player)) ?? linuxPlayers[0];
-    return { command, args: [linuxFiles[kind]] };
+    return { command, args: [file] };
   }
   if (platform === 'win32') {
-    const script = `[System.Media.SystemSounds]::${windowsSounds[kind]}.Play()`;
+    const safe = file.replace(/'/g, "''");
+    const script = `(New-Object System.Media.SoundPlayer '${safe}').PlaySync()`;
     return { command: 'powershell', args: ['-Command', script] };
   }
   return null;

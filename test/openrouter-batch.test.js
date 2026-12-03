@@ -28,7 +28,7 @@ test('batch: notifyComplete chimes batch once results are ready', () => {
   const notifier = llm.createBatchNotifier({ deps: { platform: 'darwin', spawn: mock.spawn } });
   assert.equal(notifier.notifyComplete({ batchId: 'batch_1' }), true);
   assert.equal(mock.calls.length, 1);
-  assert.match(mock.calls[0].args.join(' '), /Glass\.aiff/);
+  assert.match(mock.calls[0].args.join(' '), /complete-axiom\.wav/);
 });
 
 test('batch: disabled config never spawns', () => {

@@ -33,7 +33,7 @@ test('agent runtime: run delegates to executor and chimes complete on success', 
   assert.equal(executed, true);
   assert.deepEqual(result, { ok: true });
   assert.equal(mock.calls.length, 1);
-  assert.match(mock.calls[0].args.join(' '), /Glass\.aiff/);
+  assert.match(mock.calls[0].args.join(' '), /complete-axiom\.wav/);
 });
 
 test('agent runtime: parked failure chimes error, not complete', async () => {
@@ -45,7 +45,7 @@ test('agent runtime: parked failure chimes error, not complete', async () => {
   );
   assert.equal(result.ok, false);
   assert.equal(mock.calls.length, 1);
-  assert.match(mock.calls[0].args.join(' '), /Basso\.aiff/);
+  assert.match(mock.calls[0].args.join(' '), /complete-axiom\.wav/);
 });
 
 test('agent runtime: thrown interrupt is swallowed as { ok: false } and chimes error', async () => {
@@ -61,7 +61,7 @@ test('agent runtime: thrown interrupt is swallowed as { ok: false } and chimes e
   const result = /** @type {Record<string, unknown>} */ (await runtime.run(exploding));
   assert.equal(result.ok, false);
   assert.equal(mock.calls.length, 1);
-  assert.match(mock.calls[0].args.join(' '), /Basso\.aiff/);
+  assert.match(mock.calls[0].args.join(' '), /complete-axiom\.wav/);
 });
 
 test('agent runtime: complete() and fail() fire directly', () => {

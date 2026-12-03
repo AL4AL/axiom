@@ -21,16 +21,18 @@ function makeMockSpawn() {
   return { calls, spawn };
 }
 
-test('resolvePlayer: darwin complete uses afplay Glass with volume', () => {
+test('resolvePlayer: darwin complete uses afplay with bundled Axiom sound', () => {
   const target = sounds.resolvePlayer('darwin', 'complete', 50);
   assert.equal(target?.command, 'afplay');
-  assert.deepEqual(target?.args, ['-v', '0.5', '/System/Library/Sounds/Glass.aiff']);
+  assert.equal(target?.args?.[0], '-v');
+  assert.equal(target?.args?.[1], '0.5');
+  assert.match(target?.args?.[2] ?? '', /complete-axiom\.wav$/);
 });
 
 test('resolvePlayer: darwin needsYou omits -v when volume is null', () => {
   const target = sounds.resolvePlayer('darwin', 'needsYou', null);
   assert.equal(target?.command, 'afplay');
-  assert.deepEqual(target?.args, ['/System/Library/Sounds/Ping.aiff']);
+  assert.match(target?.args?.[0] ?? '', /complete-axiom\.wav$/);
 });
 
 /**
@@ -49,22 +51,23 @@ function isAplay(player) {
   return player === 'aplay';
 }
 
-test('resolvePlayer: linux picks first existing player', () => {
+test('resolvePlayer: linux picks first existing player with bundled sound', () => {
   const target = sounds.resolvePlayer('linux', 'complete', 50, isPaplay);
   assert.equal(target?.command, 'paplay');
-  assert.match(target?.args?.[0] ?? '', /complete\.oga$/);
+  assert.match(target?.args?.[0] ?? '', /complete-axiom\.wav$/);
 });
 
 test('resolvePlayer: linux falls back to aplay when paplay missing', () => {
   const target = sounds.resolvePlayer('linux', 'needsYou', 50, isAplay);
   assert.equal(target?.command, 'aplay');
-  assert.match(target?.args?.[0] ?? '', /dialog\.oga$/);
+  assert.match(target?.args?.[0] ?? '', /complete-axiom\.wav$/);
 });
 
-test('resolvePlayer: win32 error uses SystemSounds Hand', () => {
+test('resolvePlayer: win32 error plays bundled sound via SoundPlayer', () => {
   const target = sounds.resolvePlayer('win32', 'error', 50);
   assert.equal(target?.command, 'powershell');
-  assert.match(target?.args?.[1] ?? '', /Hand\.Play\(\)/);
+  assert.match(target?.args?.[1] ?? '', /SoundPlayer/);
+  assert.match(target?.args?.[1] ?? '', /complete-axiom\.wav/);
 });
 
 test('resolvePlayer: unknown platform and kind return null', () => {
