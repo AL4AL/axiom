@@ -1,5 +1,13 @@
 const crypto = require('node:crypto');
 const core = require('../../../packages/core');
+const {
+  FORM_CSS,
+  renderSettingsPanel,
+  renderProvidersPane,
+  renderModelsPane,
+  renderSoundsSection,
+} = require('./settings-shell');
+const { renderSidebar } = require('./settings-nav');
 
 /**
  * Settings UI: sounds + guided provider setup (Phase 8 surface).
@@ -9,73 +17,21 @@ const core = require('../../../packages/core');
  * injects plain {providers:{apiKey}} into the gateway at startup.
  */
 
-const FORM_CSS = [
-  'body{margin:0;padding:20px;font-family:var(--vscode-font-family);font-size:var(--vscode-font-size);color:var(--vscode-foreground);background:var(--vscode-editor-background)}',
-  '.wrap{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:16px}',
-  '.card{border:1px solid var(--vscode-widget-border);border-radius:8px;padding:16px;background:var(--vscode-sideBar-background,var(--vscode-editor-background))}',
-  '.card h1{margin:0 0 4px;font-size:16px}',
-  '.card h2{margin:0 0 10px;font-size:14px}',
-  '.hint{color:var(--vscode-descriptionForeground);font-size:12px;margin:0 0 8px}',
-  '.row{display:flex;align-items:center;gap:8px;padding:6px 0;cursor:pointer}',
-  '.row input{accent-color:var(--vscode-focusBorder);width:16px;height:16px;flex-shrink:0}',
-  '.field{display:block;padding:6px 0;font-size:12px;color:var(--vscode-descriptionForeground)}',
-  '.field input,.field select{display:block;width:100%;margin-top:4px;padding:6px 8px;background:var(--vscode-input-background);border:1px solid var(--vscode-input-border,var(--vscode-widget-border));border-radius:4px;color:var(--vscode-input-foreground);font:inherit;font-size:13px;box-sizing:border-box}',
-  '.field input:focus,.field select:focus{outline:1px solid var(--vscode-focusBorder);outline-offset:0}',
-  '.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}',
-  'button{padding:6px 14px;border-radius:4px;border:1px solid transparent;background:var(--vscode-button-background);color:var(--vscode-button-foreground);cursor:pointer;font:inherit;font-size:13px}',
-  'button:hover{background:var(--vscode-button-hoverBackground)}',
-  'button.secondary{background:var(--vscode-button-secondaryBackground);color:var(--vscode-button-secondaryForeground)}',
-  'button.secondary:hover{background:var(--vscode-button-secondaryHoverBackground,var(--vscode-button-secondaryBackground))}',
-  'button:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:1px}',
-  '.models{max-height:160px;overflow:auto;margin:10px 0 0;padding-left:22px;color:var(--vscode-descriptionForeground);font-size:12px}',
-].join('\n');
-
 /**
- * @param {string} id
- * @param {boolean} checkedValue
- * @param {string} label
- * @returns {string}
- */
-function checkboxRow(id, checkedValue, label) {
-  const checked = checkedValue ? ' checked' : '';
-  return `<label class="row"><input type="checkbox" id="${id}"${checked}> ${label}</label>`;
-}
-
-/**
- * @param {string} id
- * @param {number|null} value
- * @param {string} label
- * @returns {string}
- */
-function numberRow(id, value, label) {
-  const text = value === null || value === undefined ? '' : String(value);
-  return `<label class="field">${label} <input type="number" id="${id}" value="${text}"></label>`;
-}
-
-/**
- * @param {{enabled?: boolean, onComplete?: boolean, onNeedsYou?: boolean, onError?: boolean, onBatchComplete?: boolean, cooldownMs?: number|null, volume?: number|null}} raw
+ * Standalone sounds document (kept for tests and direct rendering).
+ * The live panel serves the same section via `renderSoundsSection` inside
+ * the shell, which wires the controls with one `acquireVsCodeApi`.
+ * @param {{enabled?: boolean, onComplete?: boolean, onNeedsYou?: boolean, onError?: boolean, onBatchComplete?: boolean, cooldownMs?: number|null, volume?: number|null}} raw - Saved sounds config.
  * @param {string} nonce - CSP nonce for the inline script/style.
  * @returns {string} Full HTML document (no remote resources, no inline handlers).
  */
 function renderSoundsForm(raw, nonce) {
-  const cfg = core.parseSoundsConfig(raw);
   const lines = [
     '<!DOCTYPE html><html><head><meta charset="utf-8">',
     `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; img-src https: data:">`,
     `<style nonce="${nonce}">${FORM_CSS}</style>`,
     '</head><body><div class="wrap">',
-    '<section class="card">',
-    '<h1>Axiom Sound Notifications</h1>',
-    '<p class="hint">Play a sound when tasks finish, need you, or error.</p>',
-    checkboxRow('enabled', cfg.enabled, 'Master switch'),
-    checkboxRow('onComplete', cfg.onComplete, 'On complete'),
-    checkboxRow('onNeedsYou', cfg.onNeedsYou, 'On needs you'),
-    checkboxRow('onError', cfg.onError, 'On error'),
-    checkboxRow('onBatchComplete', cfg.onBatchComplete, 'On batch complete'),
-    numberRow('cooldownMs', cfg.cooldownMs, 'Cooldown ms (blank = off)'),
-    numberRow('volume', cfg.volume, 'Volume 0-100 (blank = system)'),
-    '<div class="actions"><button id="test">Test sound</button> <button id="save" class="secondary">Save</button></div>',
-    '</section>',
+    renderSoundsSection(raw),
     `<script nonce="${nonce}">const vscode = acquireVsCodeApi();`,
     'function read(){const n=id=>{const v=document.getElementById(id).value;return v===""?null:Number(v)};',
     'return {enabled:document.getElementById("enabled").checked,',
@@ -168,9 +124,17 @@ function registerSettingsUi(_context, helpers) {
       { viewColumn: vscode.ViewColumn.One, preserveFocus: true },
       { enableScripts: true, retainContextWhenHidden: true }
     );
-    const base = renderSoundsForm(readConfig(), nonce);
-    const providers = renderProvidersForm(nonce, readProvidersConfig());
-    panel.webview.html = base.replace('</body></html>', `${providers}</body></html>`);
+    const html = renderSettingsPanel({
+      sidebarHtml: renderSidebar('providers'),
+      panes: {
+        providers: renderProvidersPane(),
+        models: renderModelsPane(readProvidersConfig()),
+        notifications: renderSoundsSection(readConfig()),
+      },
+      activeId: 'providers',
+      nonce,
+    });
+    panel.webview.html = html;
     panel.webview.onDidReceiveMessage((message) => {
       if (message?.type === 'test') core.playSound('complete', readConfig());
       if (message?.type === 'save') {
@@ -198,24 +162,28 @@ function registerSettingsUi(_context, helpers) {
 /**
  * Saves the provider form: the API key goes to SecretStorage only,
  * the role model mapping persists to `axiom.providers` settings.
+ * Only keys actually posted are written — the Providers pane posts the key
+ * alone and the Models pane posts the mapping alone, so neither save clobbers
+ * the other's field.
  * @param {{secrets: {store: Function}}} context - Extension context with secrets.
- * @param {{apiKey?: string, thinkerModel?: string, doerModel?: string, searchMode?: string, cacheTtl?: string}} value - Provider form value.
+ * @param {{apiKey?: string, thinkerModel?: string, doerModel?: string, searchMode?: string, cacheTtl?: string}} value - Provider form value (partial).
  * @returns {Promise<void>} Save outcome.
  */
 async function saveProvider(context, value) {
   const vscode = require('vscode');
   await storeProviderKey(context, value);
   /** @type {Record<string, string>} */
-  const providers = {
-    thinkerModel: value?.thinkerModel ?? 'gpt-4o-mini',
-    doerModel: value?.doerModel ?? 'gpt-4o-mini',
-    reviewerModel: 'gpt-4o-mini',
-    searchMode: value?.searchMode ?? 'provider_executed',
-    cacheTtl: value?.cacheTtl ?? '5m',
+  const defaults = {
+    thinkerModel: 'gpt-4o-mini',
+    doerModel: 'gpt-4o-mini',
+    searchMode: 'provider_executed',
+    cacheTtl: '5m',
   };
   const config = vscode.workspace.getConfiguration('axiom.providers');
-  for (const [key, entry] of Object.entries(providers)) {
-    await config.update(key, entry, vscode.ConfigurationTarget.Global);
+  for (const [key, fallback] of Object.entries(defaults)) {
+    if (!value || !(key in value)) continue;
+    const posted = value[/** @type {'thinkerModel'|'doerModel'|'searchMode'|'cacheTtl'} */ (key)];
+    await config.update(key, posted || fallback, vscode.ConfigurationTarget.Global);
   }
   vscode.window.showInformationMessage('Provider saved.');
 }

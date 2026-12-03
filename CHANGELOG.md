@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 - Kilo-style settings panel with sidebar
+- Settings panel now has a collapsible sidebar (topbar toggle, show/hide fully) with sectioned menu items mirroring Kilo Code's panel: Providers & Models, Agent, Interface, Tools, System
+- What Axiom has is enabled and working: Providers (API key + Fetch models + Test connection), Models (thinker/doer mapping, web search, cache TTL), Notifications (sounds). Everything else renders gray-disabled with a "Not available in Axiom" note
+- Responsive shell: sidebar hides below 560px viewport width (strict minimum), content floor is 320px with horizontal scroll below that, compact padding below 760px, tab and collapsed state persist across re-renders
+- Provider and model saves no longer clobber each other: only posted keys are written (key alone from Providers, mapping alone from Models)
+
 ## 0.2.1 - Settings as a real form (no JSON)
 - `Axiom: Open Settings` and `Axiom: Settings` both open the custom Axiom Settings panel (sounds + provider form) instead of dumping the user into raw JSON settings
 - Provider form script no longer calls `acquireVsCodeApi()` twice (which threw and killed the buttons); model fields are pre-filled from saved `axiom.providers`
