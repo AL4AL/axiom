@@ -139,7 +139,11 @@ function createWebviewProvider(deps) {
      * @returns {void} */
     resolveWebviewView(webviewView) {
       currentView = webviewView;
-      webviewView.webview.options = { enableScripts: true, localResourceRoots: [] };
+      webviewView.webview.options = {
+        enableScripts: true,
+        localResourceRoots: [],
+        retainContextWhenHidden: true,
+      };
       webviewView.webview.html = provider.getHtml({ nonce: makeNonce() });
       if (typeof deps?.onResolve === 'function') deps.onResolve();
       webviewView.webview.onDidReceiveMessage(

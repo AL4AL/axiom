@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.3 - Cached model list across panel switches
+- Chat webview now retains its DOM when hidden (`retainContextWhenHidden`), so switching VS Code panels no longer resets the Thinker/Doer/Reviewer selects to "Loading models…"
+- The extension keeps the last good catalog in memory and posts it immediately on resolve, then refreshes from the providers in the background — the list appears instantly and updates silently when ready. A fresh empty fetch no longer blanks a good cache
+- Background updates re-read the saved selection and keep the picked model via a "(saved)" option when its provider is temporarily unreachable, so a user choice is never lost. Last list + selection also persist in webview state and restore before the next refresh
+
 ## 0.5.2 - Save feedback and saved-key dots
 - Save/Fetch/Test buttons now disable with "Saving…/Fetching…/Testing…" until the extension replies, then re-enable showing "Saved."/"Done." or "Error: …" inline (status line per card, live region). Saving also clears the key field to dots placeholder
 - Providers page shows "••••••••••" placeholder when SecretStorage already holds a key (presence check on panel open via `hasSavedKeys`), so a reload distinguishes saved vs empty without ever rendering the key itself

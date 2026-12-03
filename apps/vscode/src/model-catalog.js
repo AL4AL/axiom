@@ -96,16 +96,34 @@ function reviewerActive(cfg) {
 }
 
 /**
+ * Builds the active role selection from the current saved config.
+ * @param {Record<string, unknown>} cfg - Saved providers config.
+ * @returns {{thinker: object, doer: object, reviewer: object|null}} Active selection.
+ */
+function activeFrom(cfg) {
+  return {
+    thinker: roleActive(cfg, 'thinker'),
+    doer: { provider: providerOf(cfg, 'activeProvider'), modelId: modelOf(cfg, 'doerModel') },
+    reviewer: reviewerActive(cfg),
+  };
+}
+
+/**
  * Keeps the chat model selector in sync: resolves provider keys, pushes the
  * catalog to the chat webview, and persists selector picks (active provider
- * + chat model) to `axiom.providers`. `vscode` and `post` are injected so
- * this stays importable and unit-testable outside the extension host.
+ * + chat model) to `axiom.providers`. The last good catalog is cached, so a
+ * recreated webview renders instantly from cache while a silent background
+ * fetch refreshes it; `vscode` and `post` are injected so this stays
+ * importable and unit-testable outside the extension host.
  * @param {{vscode?: any, context?: {secrets: {get: Function, store: Function}}, getProviders?: Function, post?: Function}} [deps] - Injected deps.
  * @returns {{readApiKey: Function, push: Function, handleMessage: Function}} Sync helpers.
  */
 function createModelSync(deps) {
   const vscode = deps?.vscode;
   const context = deps?.context;
+  /** @type {{groups: Array<{provider: string, label: string, models: string[]}>, active: {thinker: object, doer: object, reviewer: object|null}}|null} */
+  let cached = null;
+  let seq = 0;
   /**
    * Resolves a provider's API key from SecretStorage ('' for keyless locals).
    * @param {string} providerId - Provider id.
@@ -117,16 +135,36 @@ function createModelSync(deps) {
     return (await context.secrets.get(secret)) ?? '';
   }
   /**
+   * Posts a catalog snapshot to the chat view.
+   * @param {{groups: Array<{provider: string, label: string, models: string[]}>, active: {thinker: object, doer: object, reviewer: object|null}}} catalog - Catalog to post.
+   * @returns {Promise<void>} Post outcome.
+   */
+  async function postCatalog(catalog) {
+    await deps?.post?.({ type: 'models', ...catalog });
+  }
+  /**
    * Pushes the catalog (provider groups + active selection) to the chat view.
+   * Serves the cached snapshot immediately (with freshly-read active, so a
+   * just-changed selection is never reverted), then refreshes from the
+   * providers in the background. Only the latest push applies.
    * @returns {Promise<void>} Push outcome.
    */
   async function push() {
-    const catalog = await buildModelCatalog({
+    const now = deps?.getProviders?.() ?? {};
+    if (cached) await postCatalog({ groups: cached.groups, active: activeFrom(now) });
+    const mine = ++seq;
+    const fresh = await buildModelCatalog({
       getProviders: deps?.getProviders,
       getSecret: readApiKey,
       fetchImpl: globalThis.fetch,
     });
-    await deps?.post?.({ type: 'models', ...catalog });
+    if (mine !== seq) return;
+    const latest = activeFrom(deps?.getProviders?.() ?? {});
+    cached =
+      fresh.groups.length > 0 || !cached
+        ? { groups: fresh.groups, active: latest }
+        : { groups: cached.groups, active: latest };
+    await postCatalog(cached);
   }
   /**
    * Handles chat model selector messages from the webview. Each select owns
