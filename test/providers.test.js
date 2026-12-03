@@ -73,7 +73,13 @@ describe('provider /models fetch', () => {
 describe('model catalog', () => {
   it('groups reachable providers; skips OpenRouter without a key', async () => {
     const catalog = await buildModelCatalog({
-      getProviders: () => ({ activeProvider: 'ollama', doerModel: 'llama3.1:latest' }),
+      getProviders: () => ({
+        activeProvider: 'ollama',
+        doerModel: 'llama3.1:latest',
+        openrouterEnabled: true,
+        llamaCppEnabled: true,
+        ollamaEnabled: true,
+      }),
       getSecret: async (/** @type {string} */ id) => (id === 'openrouter' ? '' : 'k'),
       fetchImpl: stubModelsFetch(['m1', 'm2']).fetch,
     });
@@ -88,7 +94,7 @@ describe('model catalog', () => {
 
   it('includes OpenRouter when its key exists', async () => {
     const catalog = await buildModelCatalog({
-      getProviders: () => ({}),
+      getProviders: () => ({ openrouterEnabled: true, llamaCppEnabled: true, ollamaEnabled: true }),
       getSecret: async () => 'sk-or-x',
       fetchImpl: stubModelsFetch(['openai/gpt-4o']).fetch,
     });

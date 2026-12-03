@@ -1,4 +1,10 @@
-const { PROVIDERS, baseUrlFor, secretKeyFor } = require('./provider-catalog');
+const {
+  PROVIDERS,
+  baseUrlFor,
+  secretKeyFor,
+  isProviderEnabled,
+  updateProvidersConfig,
+} = require('./provider-catalog');
 const { fetchProviderModels } = require('./provider-fetch');
 
 /**
@@ -15,6 +21,7 @@ const { fetchProviderModels } = require('./provider-fetch');
  * @returns {Promise<{provider: string, label: string, models: string[]}|null>} Group or null.
  */
 async function fetchGroup(def, cfg, apiKey, fetchImpl) {
+  if (!isProviderEnabled(def.id, cfg)) return null;
   if (def.needsKey && !apiKey) return null;
   const result = await fetchProviderModels({
     providerId: def.id,
@@ -183,10 +190,9 @@ function createModelSync(deps) {
    * @returns {Promise<void>} Persist outcome.
    */
   async function persistRole(msg) {
-    const config = vscode.workspace.getConfiguration('axiom.providers');
     const role = msg.role ?? 'doer';
     if (msg.disabled) {
-      await config.update('reviewerEnabled', false, vscode.ConfigurationTarget.Global);
+      await updateProvidersConfig(vscode, { reviewerEnabled: false });
       return;
     }
     const keys =
@@ -195,11 +201,12 @@ function createModelSync(deps) {
         : role === 'reviewer'
           ? ['reviewerModel', 'reviewerProvider']
           : ['doerModel', 'activeProvider'];
-    await config.update(keys[0], msg.modelId ?? '', vscode.ConfigurationTarget.Global);
-    await config.update(keys[1], msg.provider ?? 'openrouter', vscode.ConfigurationTarget.Global);
-    if (role === 'reviewer') {
-      await config.update('reviewerEnabled', true, vscode.ConfigurationTarget.Global);
-    }
+    const patch = {
+      [keys[0]]: msg.modelId ?? '',
+      [keys[1]]: msg.provider ?? 'openrouter',
+    };
+    const next = role === 'reviewer' ? { ...patch, reviewerEnabled: true } : patch;
+    await updateProvidersConfig(vscode, next);
   }
   return { readApiKey, push, handleMessage };
 }

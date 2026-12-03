@@ -96,6 +96,43 @@ function baseUrlKeyFor(id) {
 }
 
 /**
+ * Config key holding a provider's enable flag (inside `axiom.providers`).
+ * @param {string} id - Provider id.
+ * @returns {string} Settings key.
+ */
+function enabledKeyFor(id) {
+  return `${id}Enabled`;
+}
+
+/**
+ * Whether a provider is enabled. Only Ollama is on by default; the others
+ * stay off until the user flips their switch (explicit false wins).
+ * @param {string} id - Provider id.
+ * @param {{}} [saved] - Saved `axiom.providers` object.
+ * @returns {boolean} Enabled state.
+ */
+function isProviderEnabled(id, saved) {
+  const record = /** @type {Record<string, unknown>} */ (saved ?? {});
+  const value = record[enabledKeyFor(id)];
+  if (typeof value === 'boolean') return value;
+  return id === 'ollama';
+}
+
+/**
+ * Merge-writes `axiom.providers` (one object setting). VS Code rejects
+ * nested writes like `axiom.providers.<key>` as unregistered, so every
+ * partial update must read the object, patch it, and write it back whole.
+ * @param {any} vscode - Injected VS Code API.
+ * @param {Record<string, unknown>} patch - Fields to merge.
+ * @returns {Promise<void>} Write outcome.
+ */
+function updateProvidersConfig(vscode, patch) {
+  const cfg = vscode.workspace.getConfiguration('axiom');
+  const current = /** @type {Record<string, unknown>} */ (cfg.get('providers') ?? {});
+  return cfg.update('providers', { ...current, ...patch }, vscode.ConfigurationTarget.Global);
+}
+
+/**
  * Checks which providers already have a saved key in SecretStorage, so the
  * settings page can show placeholder dots instead of a blank field.
  * @param {{get: Function}} secrets - Extension secrets store.
@@ -122,5 +159,8 @@ module.exports = {
   normalizeBaseUrl,
   baseUrlFor,
   baseUrlKeyFor,
+  enabledKeyFor,
+  isProviderEnabled,
+  updateProvidersConfig,
   hasSavedKeys,
 };

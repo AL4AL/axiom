@@ -1,4 +1,4 @@
-const { PROVIDERS, baseUrlFor } = require('./provider-catalog');
+const { PROVIDERS, baseUrlFor, isProviderEnabled } = require('./provider-catalog');
 
 /**
  * Settings Providers page: one setup card per supported provider
@@ -10,13 +10,15 @@ const { PROVIDERS, baseUrlFor } = require('./provider-catalog');
 /**
  * @param {import('./provider-catalog').ProviderDef} def - Provider definition.
  * @param {boolean} [hasKey] - Whether SecretStorage already holds a key (rendered as placeholder dots, never the key itself).
+ * @param {boolean} [enabled] - Whether the provider is switched on.
  * @returns {string} Key field (empty for keyless providers like Ollama).
  */
-function keyField(def, hasKey) {
+function keyField(def, hasKey, enabled) {
   if (!def.secret) return '';
   const id = `apiKey-${def.id}`;
   const placeholder = hasKey ? '••••••••••' : 'sk-or-…';
-  return `<label class="field">${def.keyHint} <input type="password" id="${id}" autocomplete="off" spellcheck="false" placeholder="${placeholder}"></label>`;
+  const dis = enabled ? '' : ' disabled';
+  return `<label class="field">${def.keyHint} <input type="password" id="${id}" autocomplete="off" spellcheck="false" placeholder="${placeholder}"${dis}></label>`;
 }
 
 /**
@@ -28,13 +30,18 @@ function keyField(def, hasKey) {
 function providerCard(def, saved, hasKey) {
   const baseUrl = baseUrlFor(def.id, saved);
   const kind = def.kind === 'local' ? 'local' : 'cloud';
+  const enabled = isProviderEnabled(def.id, saved);
+  const dis = enabled ? '' : ' disabled';
+  const checked = enabled ? ' checked' : '';
+  const cardClass = enabled ? 'card' : 'card disabled';
   const lines = [
-    '<section class="card">',
+    `<section class="${cardClass}" data-provider="${def.id}" aria-disabled="${String(!enabled)}">`,
     `<h2>${def.label} <span class="hint">(${kind})</span></h2>`,
     `<p class="hint">${def.desc}</p>`,
-    keyField(def, hasKey),
-    `<label class="field">Base URL <input type="text" id="baseUrl-${def.id}" value="${baseUrl}" spellcheck="false"></label>`,
-    `<div class="actions"><button id="fetch-${def.id}" class="secondary">Fetch models</button> <button id="test-${def.id}" class="secondary">Test connection</button> <button id="save-${def.id}">Save provider</button></div>`,
+    `<label class="row"><input type="checkbox" id="enabled-${def.id}"${checked}> Enabled</label>`,
+    keyField(def, hasKey, enabled),
+    `<label class="field">Base URL <input type="text" id="baseUrl-${def.id}" value="${baseUrl}" spellcheck="false"${dis}></label>`,
+    `<div class="actions"><button id="fetch-${def.id}" class="secondary"${dis}>Fetch models</button> <button id="test-${def.id}" class="secondary"${dis}>Test connection</button> <button id="save-${def.id}"${dis}>Save provider</button></div>`,
     `<p id="status-${def.id}" class="status" role="status" aria-live="polite"></p>`,
     `<ul id="models-${def.id}" class="models"></ul>`,
     '</section>',

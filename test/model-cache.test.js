@@ -14,7 +14,8 @@ describe('model sync cache', () => {
     /** @type {Array<any>} */
     const posted = [];
     let suffix = 'v1';
-    let cfg = {};
+    /** @type {Record<string, unknown>} */
+    let cfg = { llamaCppEnabled: true };
     const oldFetch = globalThis.fetch;
     globalThis.fetch = /** @type {any} */ (
       async (/** @type {string} */ url) => ({
@@ -37,7 +38,7 @@ describe('model sync cache', () => {
       await sync.push();
       assert.equal(posted.length, 1);
       suffix = 'v2';
-      cfg = { doerModel: 'llama-v1', activeProvider: 'llamaCpp' };
+      cfg = { doerModel: 'llama-v1', activeProvider: 'llamaCpp', llamaCppEnabled: true };
       await sync.push();
       assert.equal(posted.length, 3);
       assert.equal(posted[1].groups[0].models[0], 'llama-v1');

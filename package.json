@@ -2,7 +2,7 @@
   "name": "axiom",
   "displayName": "Axiom",
   "description": "Native AI coding agent \u2014 built from first principles, zero dependencies",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "publisher": "sajjad",
   "engines": {
     "vscode": "^1.80.0"
@@ -177,9 +177,9 @@
           "type": "object",
           "description": "Provider connection + role model mapping (API keys live in SecretStorage, not settings).",
           "properties": {
-            "activeProvider": { "type": "string", "enum": ["openrouter", "llamaCpp", "ollama"], "default": "openrouter", "description": "Doer role provider (set by the chat Doer select)." },
-            "thinkerProvider": { "type": "string", "enum": ["openrouter", "llamaCpp", "ollama"], "default": "openrouter", "description": "Thinker role provider (set by the chat Thinker select)." },
-            "reviewerProvider": { "type": "string", "enum": ["openrouter", "llamaCpp", "ollama"], "default": "openrouter", "description": "Reviewer role provider (set by the chat Reviewer select)." },
+            "activeProvider": { "type": "string", "enum": ["openrouter", "llamaCpp", "ollama"], "default": "ollama", "description": "Doer role provider (set by the chat Doer select)." },
+            "thinkerProvider": { "type": "string", "enum": ["openrouter", "llamaCpp", "ollama"], "default": "ollama", "description": "Thinker role provider (set by the chat Thinker select)." },
+            "reviewerProvider": { "type": "string", "enum": ["openrouter", "llamaCpp", "ollama"], "default": "ollama", "description": "Reviewer role provider (set by the chat Reviewer select)." },
             "reviewerEnabled": { "type": "boolean", "default": true, "description": "Whether the reviewer role is available. Disabled = the chat Reviewer select shows Disabled." },
             "thinkerModel": { "type": "string", "default": "gpt-4o-mini", "description": "Thinker role model id." },
             "doerModel": { "type": "string", "default": "gpt-4o-mini", "description": "Doer role model id (chat model)." },
@@ -188,7 +188,10 @@
             "cacheTtl": { "type": "string", "default": "5m", "description": "Cache TTL (5m/30m/1h/12h)." },
             "openrouterBaseUrl": { "type": "string", "default": "https://openrouter.ai/api/v1", "description": "OpenRouter base URL." },
             "llamaCppBaseUrl": { "type": "string", "default": "http://localhost:8080/v1", "description": "llama.cpp server base URL (OpenAI-compatible)." },
-            "ollamaBaseUrl": { "type": "string", "default": "http://localhost:11434/v1", "description": "Ollama base URL (OpenAI-compatible)." }
+            "ollamaBaseUrl": { "type": "string", "default": "http://localhost:11434/v1", "description": "Ollama base URL (OpenAI-compatible)." },
+            "openrouterEnabled": { "type": "boolean", "default": false, "description": "Whether OpenRouter is enabled (its card + chat models appear only when on)." },
+            "llamaCppEnabled": { "type": "boolean", "default": false, "description": "Whether llama.cpp is enabled (its card + chat models appear only when on)." },
+            "ollamaEnabled": { "type": "boolean", "default": true, "description": "Whether Ollama is enabled (on by default)." }
           }
         },
         "axiom.webSearch": {

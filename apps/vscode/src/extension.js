@@ -10,7 +10,7 @@ const lmTools = require('./lm-tools');
 const acpServer = require('./acp-server');
 const logger = require('./logger');
 
-/** @typedef {{thinkerModel?: string, doerModel?: string, reviewerModel?: string, searchMode?: string, cacheTtl?: string, activeProvider?: string, openrouterBaseUrl?: string, llamaCppBaseUrl?: string, ollamaBaseUrl?: string}} ProvidersConfig */
+/** @typedef {{thinkerModel?: string, doerModel?: string, reviewerModel?: string, searchMode?: string, cacheTtl?: string, activeProvider?: string, thinkerProvider?: string, reviewerProvider?: string, reviewerEnabled?: boolean, openrouterEnabled?: boolean, llamaCppEnabled?: boolean, ollamaEnabled?: boolean, openrouterBaseUrl?: string, llamaCppBaseUrl?: string, ollamaBaseUrl?: string}} ProvidersConfig */
 
 /**
  * Reads the raw `axiom.sounds` object (defaults applied by parseSoundsConfig).

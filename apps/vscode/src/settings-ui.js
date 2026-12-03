@@ -8,25 +8,18 @@ const {
   renderSoundsSection,
 } = require('./settings-shell');
 const { renderSidebar } = require('./settings-nav');
-const { getProvider, secretKeyFor, normalizeBaseUrl, hasSavedKeys } = require('./provider-catalog');
+const catalog = require('./provider-catalog');
+const {
+  getProvider,
+  secretKeyFor,
+  normalizeBaseUrl,
+  hasSavedKeys,
+  enabledKeyFor,
+  updateProvidersConfig,
+} = catalog;
 const { fetchProviderModels } = require('./provider-fetch');
 
-/**
- * Settings UI: sounds + guided provider setup (Phase 8 surface).
- * `renderSoundsForm` is pure HTML so it stays unit-testable without VS Code.
- * The Test button relays `axiom.testSound` (`play('complete')`).
- * Provider keys live only in SecretStorage, never globalState; the adapter
- * injects plain {providers:{apiKey}} into the gateway at startup.
- */
-
-/**
- * Standalone sounds document (kept for tests and direct rendering).
- * The live panel serves the same section via `renderSoundsSection` inside
- * the shell, which wires the controls with one `acquireVsCodeApi`.
- * @param {{enabled?: boolean, onComplete?: boolean, onNeedsYou?: boolean, onError?: boolean, onBatchComplete?: boolean, cooldownMs?: number|null, volume?: number|null}} raw - Saved sounds config.
- * @param {string} nonce - CSP nonce for the inline script/style.
- * @returns {string} Full HTML document (no remote resources, no inline handlers).
- */
+/** Standalone sounds document (the live panel serves the same section via the shell). @param {{enabled?: boolean, onComplete?: boolean, onNeedsYou?: boolean, onError?: boolean, onBatchComplete?: boolean, cooldownMs?: number|null, volume?: number|null}} raw Saved sounds config. @param {string} nonce CSP nonce. @returns {string} Full HTML document. */
 function renderSoundsForm(raw, nonce) {
   const lines = [
     '<!DOCTYPE html><html><head><meta charset="utf-8">',
@@ -49,16 +42,7 @@ function renderSoundsForm(raw, nonce) {
   return lines.join('');
 }
 
-/**
- * Guided provider setup form (SecretStorage, model fetch, role mapping,
- * web search, caching). Pure HTML, nonce-CSP, no inline handlers.
- * API keys are never rendered or persisted to globalState.
- * The script reuses the `vscode` API handle from the sounds script —
- * calling acquireVsCodeApi() twice in one webview throws in the host.
- * @param {string} nonce - CSP nonce for the inline script/style.
- * @param {{thinkerModel?: string, doerModel?: string, searchMode?: string, cacheTtl?: string}} [providers] - Current saved mapping.
- * @returns {string} HTML fragment.
- */
+/** Legacy provider form (kept for validation tests). @param {string} nonce CSP nonce. @param {{thinkerModel?: string, doerModel?: string, searchMode?: string, cacheTtl?: string}} [providers] Saved mapping. @returns {string} HTML fragment. */
 function renderProvidersForm(nonce, providers) {
   const thinker = providers?.thinkerModel ?? '';
   const doer = providers?.doerModel ?? '';
@@ -87,15 +71,7 @@ function renderProvidersForm(nonce, providers) {
   return lines.join('');
 }
 
-/**
- * Fetches the model list for one provider via its /models endpoint.
- * The form's typed key wins; otherwise the saved SecretStorage key is used.
- * @param {{secrets: {get: Function}}} context - Extension context with secrets.
- * @param {string} providerId - Provider id (openrouter | llamaCpp | ollama).
- * @param {string} [baseUrl] - Base URL from the form (falls back to saved/default).
- * @param {string} [formKey] - API key typed in the form (falls back to saved).
- * @returns {Promise<{ok: boolean, models?: string[], error?: string}>} Outcome.
- */
+/** Fetches /models for one provider (typed key wins, else the saved secret). @param {{secrets: {get: Function}}} context Extension context. @param {string} providerId Provider id. @param {string} [baseUrl] Form base URL. @param {string} [formKey] Form key. @returns {Promise<{ok: boolean, models?: string[], error?: string}>} Outcome. */
 async function fetchModels(context, providerId, baseUrl, formKey) {
   const id = providerId ?? 'openrouter';
   const secret = secretKeyFor(id);
@@ -111,12 +87,7 @@ async function fetchModels(context, providerId, baseUrl, formKey) {
   });
 }
 
-/**
- * Registers the sounds panel command (`vscode` lazy so the module stays testable).
- * @param {vscode.ExtensionContext} _context
- * @param {{readConfig?: Function, readProvidersConfig?: Function, onProvidersChanged?: Function}} [helpers]
- * @returns {vscode.Disposable}
- */
+/** Registers the sounds panel command (`vscode` lazy so the module stays testable). @param {vscode.ExtensionContext} _context Extension context. @param {{readConfig?: Function, readProvidersConfig?: Function, onProvidersChanged?: Function}} [helpers] Injected readers. @returns {vscode.Disposable} Command. */
 function registerSettingsUi(_context, helpers) {
   const vscode = require('vscode');
   const readConfig = helpers?.readConfig ?? (() => ({}));
@@ -154,6 +125,7 @@ function registerSettingsUi(_context, helpers) {
       const providerId = message?.provider ?? message?.value?.provider ?? 'openrouter';
       const formKey = message?.apiKey ?? message?.value?.apiKey;
       const formBaseUrl = message?.baseUrl ?? message?.value?.baseUrl;
+      if (message?.type === 'toggleProvider') handleToggle(vscode, helpers, postResult, message);
       if (message?.type === 'saveProvider') {
         const target = message?.provider ?? message?.value?.provider ?? '';
         void saveProvider(_context, message.value ?? message)
@@ -190,15 +162,23 @@ function registerSettingsUi(_context, helpers) {
   return command;
 }
 
-/**
- * Saves one provider card: the API key goes to SecretStorage only (per
- * provider), the base URL persists to `axiom.providers`. Only posted keys
- * are written — the Models pane posts the mapping alone, so it never
- * clobbers a provider's endpoint or key.
- * @param {{secrets: {store: Function}}} context - Extension context with secrets.
- * @param {{provider?: string, apiKey?: string, baseUrl?: string, thinkerModel?: string, doerModel?: string, searchMode?: string, cacheTtl?: string}} value - Provider form value (partial).
- * @returns {Promise<void>} Save outcome.
- */
+/** Persists one enable toggle to `axiom.providers`. @param {any} vscode VS Code API. @param {{onProvidersChanged?: Function}|undefined} helpers Injected hooks. @param {Function} postResult Result poster. @param {{provider?: string, enabled?: boolean}} message Toggle message. @returns {void} */
+function handleToggle(vscode, helpers, postResult, message) {
+  const id = message?.provider ?? '';
+  const on = Boolean(message?.enabled);
+  updateProvidersConfig(vscode, { [enabledKeyFor(id)]: on })
+    .then(() => {
+      helpers?.onProvidersChanged?.();
+      postResult(id, 'toggle', true);
+    })
+    .catch((error) => {
+      const text = error instanceof Error ? error.message : String(error);
+      postResult(id, 'toggle', false, text);
+      vscode.window.showErrorMessage(`Could not switch provider: ${text}`);
+    });
+}
+
+/** Saves one provider card: key to SecretStorage only; base URL + mapping (and the enable flag) merge into `axiom.providers`. @param {{secrets: {store: Function}}} context Extension context. @param {{provider?: string, apiKey?: string, baseUrl?: string, enabled?: boolean, thinkerModel?: string, doerModel?: string, searchMode?: string, cacheTtl?: string}} value Provider form value. @returns {Promise<void>} Save outcome. */
 async function saveProvider(context, value) {
   const vscode = require('vscode');
   await storeProviderKey(context, value);
@@ -209,28 +189,25 @@ async function saveProvider(context, value) {
     searchMode: 'provider_executed',
     cacheTtl: '5m',
   };
-  const config = vscode.workspace.getConfiguration('axiom.providers');
+  /** @type {Record<string, unknown>} */
+  const patch = {};
   for (const [key, fallback] of Object.entries(defaults)) {
     if (!value || !(key in value)) continue;
     const posted = value[/** @type {'thinkerModel'|'doerModel'|'searchMode'|'cacheTtl'} */ (key)];
-    await config.update(key, posted || fallback, vscode.ConfigurationTarget.Global);
+    patch[key] = posted || fallback;
   }
   if (value?.baseUrl !== undefined) {
     const id = value.provider ?? 'openrouter';
-    const url = normalizeBaseUrl(value.baseUrl) || getProvider(id)?.defaultBaseUrl || '';
-    await config.update(`${id}BaseUrl`, url, vscode.ConfigurationTarget.Global);
+    patch[`${id}BaseUrl`] =
+      normalizeBaseUrl(value.baseUrl) || getProvider(id)?.defaultBaseUrl || '';
   }
+  if (value?.enabled !== undefined && value?.provider)
+    patch[enabledKeyFor(value.provider)] = Boolean(value.enabled);
+  if (Object.keys(patch).length > 0) await updateProvidersConfig(vscode, patch);
   vscode.window.showInformationMessage('Provider saved.');
 }
 
-/**
- * Persists the provider API key to SecretStorage only (per provider;
- * keyless providers store nothing). Keys never touch globalState or
- * packages/llm. The adapter injects the key into the gateway at startup.
- * @param {{secrets: {store: Function}}} context - Extension context with secrets.
- * @param {{provider?: string, apiKey?: string}} value - Provider form value.
- * @returns {Promise<void>} Store outcome.
- */
+/** Persists the provider API key to SecretStorage only (keyless providers store nothing). @param {{secrets: {store: Function}}} context Extension context. @param {{provider?: string, apiKey?: string}} value Provider form value. @returns {Promise<void>} Store outcome. */
 function storeProviderKey(context, value) {
   const secret = secretKeyFor(value?.provider ?? 'openrouter');
   const key = String(value?.apiKey ?? '');
