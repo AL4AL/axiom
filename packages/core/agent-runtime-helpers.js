@@ -1,11 +1,10 @@
 /**
- * Agent runtime helpers — top-level builders for the hybrid turn loop.
- * All functions <50 lines, nesting ≤2. Pure + sounds only (no vscode).
- * LoopState/Ports shapes mirror agent-runtime.js typedefs (duplicated here
- * to keep the helpers module dependency-free under checkJs).
+ * Agent runtime helpers — builders for hybrid turn loop.
+ * Pure + sounds only (no vscode). Shapes mirror agent-runtime.js.
  */
 
 const sounds = require('./sounds');
+const { runTurnLoop } = require('./agent-runtime-loop');
 
 /**
  * @typedef {{status: string, currentTurn: number, stopped: boolean}} LoopInnerState
@@ -40,8 +39,7 @@ function buildFail(loop, soundsConfig, deps) {
  * @param {object} message
  * @param {boolean} isSteer
  * @returns {{ok: boolean}}
- */
-function buildEnqueue(loop, message, isSteer) {
+ */ function buildEnqueue(loop, message, isSteer) {
   if (isSteer) {
     loop.steerQueue.push(message);
     loop.steerRequested = true;
@@ -56,26 +54,25 @@ function buildEnqueue(loop, message, isSteer) {
  * @param {Ports} registry
  * @param {Ports} contextManager
  * @param {object} turnInput
- * @returns {{role: string, history: Array<object>, tools: string[], budget: object}}
+ * @returns {{role: string, history: Array<object>, tools: string[], budget: object, systemPrompt: string, temperature: number|undefined}}
  */
 function buildPrepareTurn(config, registry, contextManager, turnInput) {
-  const configId = /** @type {string} */ (
-    /** @type {Record<string, unknown>} */ (config).id ?? 'agent-1'
-  );
+  const record = /** @type {Record<string, unknown>} */ (config);
+  const configId = /** @type {string} */ (record.id ?? 'agent-1');
   const inboxMessages = registry.drainInbox ? registry.drainInbox(configId) : [];
   const shaped = contextManager.shape ? contextManager.shape([], turnInput) : [];
   const history = [...shaped, ...inboxMessages];
   const roster = registry.rosterText ? [{ role: 'system', content: registry.rosterText() }] : [];
-  const tools = /** @type {string[]} */ (
-    /** @type {Record<string, unknown>} */ (config).tools ?? []
-  );
+  const tools = /** @type {string[]} */ (record.tools ?? []);
+  const systemPrompt = typeof record.systemPrompt === 'string' ? record.systemPrompt : '';
+  const temperature = typeof record.temperature === 'number' ? record.temperature : undefined;
   return {
-    role: /** @type {string} */ (/** @type {Record<string, unknown>} */ (config).role),
+    role: /** @type {string} */ (record.role),
     history: [...history, ...roster],
     tools,
-    budget: /** @type {Record<string, unknown>} */ (
-      /** @type {Record<string, unknown>} */ (config).budget ?? {}
-    ),
+    budget: /** @type {Record<string, unknown>} */ (record.budget ?? {}),
+    systemPrompt,
+    temperature,
   };
 }
 
@@ -111,7 +108,7 @@ function buildObserve(loop, modelResult) {
 /**
  * @param {Ports} modelRouter
  * @param {Ports} toolExecutor
- * @param {{role: string, history: Array<object>}} prepared
+ * @param {{role: string, history: Array<object>, systemPrompt?: string, temperature?: number, tools?: string[]}} prepared
  * @param {Function|{callModel?: Function}} callModelSource
  * @param {Function|null} legacyExecute
  * @returns {Promise<object>}
@@ -128,7 +125,12 @@ async function buildModelResult(
   const fallbackModel = modelRouter.callModel?.bind(modelRouter) ?? callModelFn;
   const fallbackRun = legacyExecute ?? toolExecutor.run?.bind(toolExecutor);
   if (typeof fallbackModel === 'function' && !legacyExecute) {
-    return fallbackModel(prepared.role, { messages: prepared.history });
+    return fallbackModel(prepared.role, {
+      messages: prepared.history,
+      systemPrompt: prepared.systemPrompt,
+      temperature: prepared.temperature,
+      tools: prepared.tools,
+    });
   }
   if (typeof fallbackRun === 'function') return fallbackRun();
   return { ok: true, finishReason: 'stop' };
@@ -145,7 +147,7 @@ async function buildExecuteCalls(loop, toolCalls, executeTool, fail) {
   for (const toolCall of toolCalls) {
     const result = await executeTool(/** @type {object} */ (toolCall));
     const gateOk = /** @type {Record<string, unknown>} */ (result).ok;
-    if (!gateOk) {
+    if (gateOk === false) {
       fail();
       return { ...result, state: loop.state };
     }
@@ -170,14 +172,9 @@ function buildFinish(loop, prepared, complete) {
 }
 
 /**
- * @param {LoopState} loop
- * @param {Ports} modelRouter
- * @param {Ports} toolExecutor
- * @param {Function} prepareTurn
- * @param {Function} executeTool
- * @param {Function} observe
- * @param {Function} complete
- * @param {Function} fail
+ * @param {LoopState} loop @param {Ports} modelRouter @param {Ports} toolExecutor
+ * @param {Function} prepareTurn @param {Function} executeTool @param {Function} observe
+ * @param {Function} complete @param {Function} fail
  * @param {Function | {input?: object, callModel?: Function, execute?: Function}} opts
  * @returns {Promise<object>}
  */
@@ -198,25 +195,30 @@ async function buildRun(
   loop.state.stopped = false;
   try {
     const prepared = prepareTurn(inputTurn);
-    const modelResult = await buildModelResult(
-      modelRouter,
-      toolExecutor,
-      prepared,
-      opts,
-      legacyExecute
-    );
-    if (modelResult && /** @type {Record<string, unknown>} */ (modelResult).ok === false) {
-      fail();
+    if (typeof opts === 'function') {
+      const modelResult = await buildModelResult(
+        modelRouter,
+        toolExecutor,
+        prepared,
+        opts,
+        legacyExecute
+      );
+      if (modelResult && /** @type {Record<string, unknown>} */ (modelResult).ok === false) {
+        fail();
+        return modelResult;
+      }
+      observe(modelResult);
+      const toolCalls = /** @type {Array<unknown>} */ (
+        /** @type {Record<string, unknown>} */ (modelResult).toolCalls ?? []
+      );
+      const blocked = await buildExecuteCalls(loop, toolCalls, executeTool, fail);
+      if (blocked) return blocked;
+      complete();
       return modelResult;
     }
-    observe(modelResult);
-    const toolCalls = /** @type {Array<unknown>} */ (
-      /** @type {Record<string, unknown>} */ (modelResult).toolCalls ?? []
-    );
-    const blocked = await buildExecuteCalls(loop, toolCalls, executeTool, fail);
-    if (blocked) return blocked;
-    if (typeof opts === 'function') {
-      complete();
+    const modelResult = await runTurnLoop(prepared, modelRouter, opts, executeTool, observe);
+    if (modelResult && /** @type {Record<string, unknown>} */ (modelResult).ok === false) {
+      fail();
       return modelResult;
     }
     return buildFinish(loop, prepared, complete);

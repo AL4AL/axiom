@@ -78,7 +78,10 @@ function classifyError(error) {
   if (status === 401 || status === 402 || status === 404 || status === 400) {
     return { ok: false, retryable: false, reason: `config:${message}` };
   }
-  const transient = /timeout|socket|fetch failed|ECONN|EAI_AGAIN/i.test(message);
+  const transient =
+    /timeout|socket|fetch failed|ECONN|EAI_AGAIN|terminated|abort|UND_ERR|premature|ECONNRESET|EPIPE|other side closed/i.test(
+      message
+    );
   return {
     ok: false,
     retryable: transient,

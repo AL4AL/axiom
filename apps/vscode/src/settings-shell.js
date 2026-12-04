@@ -102,7 +102,7 @@ function renderSoundsSection(raw) {
     checkboxRow('onBatchComplete', cfg.onBatchComplete, 'On batch complete'),
     numberRow('cooldownMs', cfg.cooldownMs, 'Cooldown ms (blank = off)'),
     numberRow('volume', cfg.volume, 'Volume 0-100 (blank = system)'),
-    '<div class="actions"><button id="test">Test sound</button> <button id="save" class="secondary">Save</button></div>',
+    '<div class="actions"><button id="listen" class="secondary">Listen</button> <button id="test">Test sound</button> <button id="save" class="secondary">Save</button></div>',
     '</section>',
   ];
   return lines.join('');

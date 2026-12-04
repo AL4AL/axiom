@@ -9,52 +9,33 @@ const featureCommands = require('./feature-commands');
 const lmTools = require('./lm-tools');
 const acpServer = require('./acp-server');
 const logger = require('./logger');
-
-/** @typedef {{thinkerModel?: string, doerModel?: string, reviewerModel?: string, searchMode?: string, cacheTtl?: string, activeProvider?: string, thinkerProvider?: string, reviewerProvider?: string, reviewerEnabled?: boolean, openrouterEnabled?: boolean, llamaCppEnabled?: boolean, ollamaEnabled?: boolean, openrouterBaseUrl?: string, llamaCppBaseUrl?: string, ollamaBaseUrl?: string}} ProvidersConfig */
-
-/**
- * Reads the raw `axiom.sounds` object (defaults applied by parseSoundsConfig).
- * @returns {{enabled?: boolean, onComplete?: boolean, onNeedsYou?: boolean, onError?: boolean, onBatchComplete?: boolean, cooldownMs?: number|null, volume?: number|null}}
- */
+/** @typedef {{thinkerModel?: string, doerModel?: string, reviewerModel?: string, searchMode?: string, cacheTtl?: string, activeProvider?: string, thinkerProvider?: string, reviewerProvider?: string, reviewerEnabled?: boolean, openrouterEnabled?: boolean, llamaCppEnabled?: boolean, ollamaEnabled?: boolean, openrouterBaseUrl?: string, llamaCppBaseUrl?: string, ollamaBaseUrl?: string, defaultAction?: string}} ProvidersConfig */
+/** @returns {{enabled?: boolean, onComplete?: boolean, onNeedsYou?: boolean, onError?: boolean, onBatchComplete?: boolean, cooldownMs?: number|null, volume?: number|null}} */
 function readSoundsConfig() {
   const config = vscode.workspace.getConfiguration('axiom');
   return config.get('sounds') ?? {};
 }
-
-/**
- * Reads role model mapping from `axiom.providers` settings.
- * @returns {ProvidersConfig}
- */
+/** @returns {ProvidersConfig} */
 function readProvidersConfig() {
   const config = vscode.workspace.getConfiguration('axiom');
   return config.get('providers') ?? {};
 }
-
-/**
- * Totally orders startup: repair events.jsonl FIRST, then provider/webview init.
- * @param {vscode.ExtensionContext} context
- * @returns {void}
- */
+/** @returns {string} Default tool permission: 'ask' | 'auto' | 'deny'. */
+function readDefaultAction() {
+  const raw = readProvidersConfig().defaultAction;
+  return raw === 'auto' ? 'auto' : raw === 'deny' ? 'deny' : 'ask';
+}
+/** @param {vscode.ExtensionContext} context @returns {void} */
 function sweepSessionLog(context) {
   const storage = context?.storageUri?.fsPath;
   if (!storage) return;
   core.readLog(storage);
 }
-
-/**
- * @returns {string} First workspace folder, or empty.
- */
+/** @returns {string} */
 function workspaceRoot() {
   return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '';
 }
-
-/**
- * Registers the real feature commands (cost/export/import/checkpoint/
- * undo/redo/new task). All delegate to core implementations.
- * @param {vscode.ExtensionContext} context
- * @param {{provider: any, badge: any, stacks: any, chat: any}} deps
- * @returns {void}
- */
+/** @param {vscode.ExtensionContext} context @param {{provider: any, badge: any, stacks: any, chat: any}} deps @returns {void} */
 function registerFeatureCommands(context, deps) {
   const root = workspaceRoot();
   /** @type {Array<{id: string, run: (...args: any[]) => any}>} */
@@ -78,13 +59,7 @@ function registerFeatureCommands(context, deps) {
     context.subscriptions.push(vscode.commands.registerCommand(command.id, command.run));
   }
 }
-
-/**
- * Wires LM tools + ACP stdio (when launched with --acp) into subscriptions.
- * @param {vscode.ExtensionContext} context
- * @param {Record<string, Function>} executors - Tool executors for LM invoke.
- * @returns {void}
- */
+/** @param {vscode.ExtensionContext} context @param {Record<string, Function>} executors @returns {void} */
 function wireAdapters(context, executors) {
   const tools = Object.entries(executors).map(([name, execute]) => ({
     name,
@@ -94,12 +69,7 @@ function wireAdapters(context, executors) {
   context.subscriptions.push(...registered.disposables);
   attachAcpIfRequested();
 }
-
-/**
- * Attaches the ACP stdio handler to process stdin/stdout when launched
- * with `--acp` (editor interop). No-op in the normal extension host.
- * @returns {void}
- */
+/** @returns {void} */
 function attachAcpIfRequested() {
   if (!process.argv.includes('--acp')) return;
   const readline = require('node:readline');
@@ -111,34 +81,19 @@ function attachAcpIfRequested() {
     void io.handleLine(line);
   });
 }
-
-/**
- * Creates the axiom output/log channel (Output + LogOutputChannel).
- * @returns {{show: Function, info: Function}} Logger facade.
- */
+/** @returns {{show: Function, info: Function}} */
 function createLogChannel() {
   const log = logger.createAxiomLogger(vscode.window, { channelName: 'Axiom' });
   log.info('Extension "Axiom" is now active!');
   return log;
 }
-
-/**
- * Handles chat view actions posted from the webview (legacy compat).
- * @param {string} type - Action type (newTask/openSettings/showLogs).
- * @param {{show: Function}} log - Logger facade.
- * @returns {Promise<void>} Completion.
- */
+/** @param {string} type @param {{show: Function}} log @returns {Promise<void>} */
 async function handleChatAction(type, log) {
   if (type === 'newTask') await vscode.commands.executeCommand('axiom.newTask');
   if (type === 'openSettings') await vscode.commands.executeCommand('axiom.openSettings');
   if (type === 'showLogs') log.show();
 }
-
-/**
- * Activates the extension: registers commands and wires the engine to VS Code APIs.
- * @param {vscode.ExtensionContext} context
- * @returns {void}
- */
+/** @param {vscode.ExtensionContext} context @returns {void} */
 function activate(context) {
   const log = createLogChannel();
   context.subscriptions.push(vscode.commands.registerCommand('axiom.showLogs', () => log.show()));
@@ -175,6 +130,7 @@ function activate(context) {
     readApiKey: modelSync.readApiKey,
     readModels: readProvidersConfig,
     readSoundsConfig,
+    readDefaultAction,
     onTurnStart,
     provider: chatProvider,
   });
@@ -206,12 +162,7 @@ function activate(context) {
   );
   wireAdapters(context, executors);
 }
-
-/**
- * Registers hello-world, sound test, and native settings commands.
- * @param {vscode.ExtensionContext} context
- * @returns {void}
- */
+/** @param {vscode.ExtensionContext} context @returns {void} */
 function registerBasicCommands(context) {
   context.subscriptions.push(
     vscode.commands.registerCommand('axiom.testSound', () => {
@@ -232,9 +183,7 @@ function registerBasicCommands(context) {
     })
   );
 }
-
 function deactivate() {}
-
 module.exports = {
   activate,
   createLogChannel,
@@ -242,6 +191,7 @@ module.exports = {
   deactivate,
   readSoundsConfig,
   readProvidersConfig,
+  readDefaultAction,
   sweepSessionLog,
   registerFeatureCommands,
   wireAdapters,

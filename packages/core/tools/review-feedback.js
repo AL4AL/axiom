@@ -1,10 +1,10 @@
 /**
- * review_feedback tool — Reviewer structured feedback (Code mode).
- * Rejects empty unacceptedItems; counts validated findings.
+ * review_feedback tool — Reviewer structured feedback (Code/Debug).
+ * Empty unacceptedItems = approve (plan: empty = done).
  */
 
 /**
- * @typedef {{file: string, line: number, issue: string}} ReviewItem
+ * @typedef {{file: string, line: number, issue: string, suggestion?: string}} ReviewItem
  */
 
 /**
@@ -14,7 +14,6 @@
 function execute(input) {
   const items = input?.unacceptedItems;
   if (!Array.isArray(items)) return { ok: false, error: 'unacceptedItems is required' };
-  if (items.length === 0) return { ok: false, error: 'unacceptedItems must not be empty' };
   const bad = items.find((item) => !isReviewItem(item));
   if (bad) return { ok: false, error: `invalid-item:${String(bad)}` };
   return { ok: true, result: { count: items.length, summary: input.summary ?? '' } };

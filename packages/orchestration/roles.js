@@ -1,28 +1,27 @@
 /**
  * Role definitions for the thinker/doer/reviewer pipeline.
- * Pure data + contract builder, no `vscode` imports.
+ * Plan-locked prompts, temps and tool sets. Pure data, no `vscode`.
  */
 
 const THINKER_PROMPT =
-  'You are the Thinker. Plan before acting. Read the spec, inspect the codebase, ' +
-  'then produce a short step-by-step implementation plan. Keep steps small and ordered. ' +
-  'Name the files to touch, the tools to use, and the order. Flag risks, unknowns, ' +
-  'and anything that needs a human decision. Do not write code, edit files, or run ' +
-  'commands in this role. Your output is the plan text other roles execute against.';
+  'You are Code Thinker. Last user message is the task; history is context only. ' +
+  'Investigate with read/search/lsp. Do not write or edit code. Delegate with spawn_agent + explicit instructions. ' +
+  'Output spec as markdown: context, files, steps, tests. Ask with ask_user only when truly blocked. ' +
+  'Cite file:line evidence.';
 
 /** @type {string} */
 const DOER_PROMPT =
-  'You are the Doer. Execute the plan exactly, one step at a time. Use the smallest ' +
-  'correct edit for each step, then verify with the stated checks. Keep changes minimal, ' +
-  'preserve existing style, and report what changed plus test results. Ask a human only ' +
-  'when the plan is ambiguous or a check fails twice. Do not redesign the plan.';
+  'You are Code Doer. Last instruction is the task. Do one file change only. ' +
+  'Read before editing. One tool call per turn. No narration, no code in text. ' +
+  'Report result with file:line evidence.';
 
 /** @type {string} */
 const REVIEWER_PROMPT =
-  'You are the Reviewer. Audit the Doer output against the plan and specs. Read the diff, ' +
-  'run the relevant checks mentally, and list every unaccepted item with a concrete fix. ' +
-  'Use the review_feedback tool with an unacceptedItems array. Be strict but fair: reject ' +
-  'only real defects, security issues, or spec violations. If all good, return empty items.';
+  'You are Reviewer. Audit Doer output against spec and diff. ' +
+  'Return JSON {verdict, unacceptedItems, nextDifferentApproach?} where verdict is continue|done|stuck. ' +
+  'unacceptedItems is [{file, line, issue, suggestion}]. Empty unacceptedItems = done/approve. ' +
+  'Use review_feedback tool with unacceptedItems when tools allow. ' +
+  'Reject only real defects, security issues, or spec violations.';
 
 /**
  * @typedef {{systemPrompt: string, temperature: number, tools: string[]}} RoleContract
@@ -33,26 +32,53 @@ const ROLE_CONTRACTS = {
   thinker: {
     systemPrompt: THINKER_PROMPT,
     temperature: 0.7,
-    tools: ['read_files', 'search_codebase', 'glob', 'get_diagnostics', 'repo_overview'],
+    tools: [
+      'read_files',
+      'search_codebase',
+      'glob',
+      'lsp',
+      'get_diagnostics',
+      'ask_user',
+      'todo_write',
+      'repo_overview',
+      'load_skill',
+      'terminal',
+      'goal',
+      'goal_report',
+      'web_search',
+      'web_fetch',
+    ],
   },
   doer: {
     systemPrompt: DOER_PROMPT,
-    temperature: 0.3,
+    temperature: 0.1,
     tools: [
       'read_files',
       'write_file',
       'edit_file',
-      'edit',
       'run_commands',
-      'search_codebase',
-      'glob',
       'terminal',
+      'ask_user',
+      'web_search',
+      'web_fetch',
     ],
   },
   reviewer: {
     systemPrompt: REVIEWER_PROMPT,
-    temperature: 0.2,
-    tools: ['read_files', 'get_diagnostics', 'review_feedback', 'view_logs', 'search_codebase'],
+    temperature: 0.5,
+    tools: [
+      'read_files',
+      'search_codebase',
+      'glob',
+      'lsp',
+      'get_diagnostics',
+      'review_feedback',
+      'ask_user',
+      'goal',
+      'goal_report',
+      'web_search',
+      'web_fetch',
+    ],
   },
 };
 

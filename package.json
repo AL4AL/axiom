@@ -1307,6 +1307,7 @@
   "scripts": {
     "vscode:prepublish": "echo 'No build step required for native JS extension'",
     "test": "node --test test/*.test.js",
+    "test:e2e": "node --test test/e2e-real-stack.test.js",
     "lint": "biome check .",
     "format": "biome format --write .",
     "typecheck": "tsc --noEmit",
