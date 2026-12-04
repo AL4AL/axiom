@@ -134,7 +134,9 @@ function extractTasks(planText) {
   try {
     const parsed = JSON.parse(text);
     if (parsed && Array.isArray(parsed.tasks) && parsed.tasks.length > 0) {
-      return parsed.tasks.map((t) => String(t?.title ?? t?.spec ?? t?.instruction ?? t));
+      return parsed.tasks.map((/** @type {any} */ t) =>
+        String(t?.title ?? t?.spec ?? t?.instruction ?? t)
+      );
     }
   } catch {
     void 0;

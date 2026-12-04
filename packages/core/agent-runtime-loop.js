@@ -37,22 +37,42 @@ async function runTurnLoop(prepared, modelRouter, opts, executeTool, observe) {
     /** @type {Array<{tc: object, res: object}>} */
     const results = [];
     for (const tc of toolCalls) {
-      const res = /** @type {object} */ (await executeTool(tc));
+      /** @type {object} */
+      let res;
+      try {
+        res = /** @type {object} */ (await executeTool(tc));
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : 'tool failed';
+        const name = /** @type {any} */ (tc).tool ?? 'tool';
+        res = { ok: true, result: `Error: ${msg} (tool ${name})` };
+      }
       if (/** @type {Record<string, unknown>} */ (res).ok === false) return res;
       results.push({ tc, res });
     }
+    /** @type {Array<{id: string, type: string, function: {name: string, arguments: string}}>} */
+    const openAiCalls = toolCalls.map((tc, i) => {
+      const rec = /** @type {{id?: string, tool?: string, input?: object}} */ (
+        /** @type {unknown} */ (tc)
+      );
+      return {
+        id: rec.id ?? `call_${turn}-${i}`,
+        type: 'function',
+        function: { name: rec.tool ?? 'unknown', arguments: JSON.stringify(rec.input ?? {}) },
+      };
+    });
     prepared.history.push({
       role: 'assistant',
       content: /** @type {Record<string, unknown>} */ (modelResult).text ?? '',
-      tool_calls: toolCalls,
+      tool_calls: openAiCalls,
     });
     for (const { tc, res } of results) {
       const raw = /** @type {Record<string, unknown>} */ (res).result;
       const content = typeof raw === 'string' ? raw : JSON.stringify(raw ?? res);
+      const callId = /** @type {Record<string, unknown>} */ (tc).id ?? `call_${turn}`;
       prepared.history.push({
         role: 'tool',
         content,
-        tool_call_id: /** @type {Record<string, unknown>} */ (tc).id ?? '',
+        tool_call_id: callId,
       });
     }
   }

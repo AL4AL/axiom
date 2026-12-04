@@ -100,13 +100,6 @@ function createToolExecutors(deps) {
 }
 
 /** @type {string[]} */
-const ExecutorToolNames = [
-  'read_files',
-  'write_file',
-  'edit_file',
-  'edit',
-  'run_commands',
-  'terminal',
-];
+const ExecutorToolNames = ['read_files', 'write_file', 'edit_file', 'run_commands', 'terminal'];
 
 module.exports = { createToolExecutors, ExecutorToolNames };

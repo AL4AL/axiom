@@ -1,6 +1,7 @@
 node_modules/
 out/
 *.vsix
+.env
 .vscode/*
 !.vscode/launch.json
 !.vscode/settings.json

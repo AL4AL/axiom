@@ -82,7 +82,7 @@ describe('callStream (real SSE assembly)', () => {
     });
     assert.equal(out.ok, true);
     assert.equal(out.text, 'Hello world');
-    assert.deepEqual(out.toolCalls, [{ tool: 'read_files', input: { path: 'a.js' } }]);
+    assert.deepEqual(out.toolCalls, [{ id: 'c1', tool: 'read_files', input: { path: 'a.js' } }]);
     assert.deepEqual(streamed, ['Hello ', 'world']);
   });
   it('fails fast without an api key', async () => {

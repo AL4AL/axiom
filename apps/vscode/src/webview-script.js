@@ -13,7 +13,15 @@ function coreLines() {
     'const vscode=acquireVsCodeApi();',
     'const $=id=>document.getElementById(id);',
     'const input=$("input"),send=$("send"),list=$("messages"),empty=$("empty"),status=$("status");',
-    'const roles=["thinker","doer","reviewer"];',
+    'const roles=["thinker","doer","reviewer"];const ROLE_LABELS={thinker:"Thinker",doer:"Doer",reviewer:"Reviewer"};',
+    'const REVIEWER_OFF="Reviewer off";function reviewerPill(show){const el=$("reviewerOff");if(el)el.hidden=!show}',
+    'function fileLink(file,line){return `<a href="#" data-file="${esc(file)}" data-line="${line}" title="${esc(file)}:${line}">${esc(file)}:${line}</a>`}',
+    'function linkify(text){return esc(text).replace(/([\\w./-]+):(\\d+)/g,(m,f,l)=>fileLink(f,l))}',
+    'function doRevert(){vscode.postMessage({type:"revert"})}',
+    'function doRetry(){vscode.postMessage({type:"retry"})}',
+    'function doStop(){vscode.postMessage({type:"stop"})}',
+    'function filterHistory(q){q=(q||"").toLowerCase();const l=$("history-list");if(!l)return;for(const el of l.children){el.hidden=!el.textContent.toLowerCase().includes(q)}}',
+    'function bindUx(){const n=$("newTask");if(n)n.addEventListener("click",()=>vscode.postMessage({type:"newTask"}));const s=$("stop");if(s)s.addEventListener("click",doStop);const r=$("retry");if(r)r.addEventListener("click",doRetry);const v=$("revert");if(v)v.addEventListener("click",doRevert);const q=$("history-search");if(q)q.addEventListener("input",()=>filterHistory(q.value));const f=$("log-filter");if(f)f.addEventListener("change",()=>vscode.postMessage({type:"logFilter",value:f.value}))}',
     'function esc(s){return String(s??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}',
     'function md(s){',
     'const code=[];s=esc(s).replace(/```([\\s\\S]*?)```/g,(m,c)=>{code.push(c);return "\\u0001"+(code.length-1)+"\\u0001"});',
@@ -123,7 +131,7 @@ function wireLines() {
     'const saved=vscode.getState()||{};if(saved.groups)renderModels(saved);',
     'setModelFetch({active:true,providers:[]});',
     'vscode.postMessage({type:"modelsRequest"});',
-    'input.focus();autosize();syncSend();showWelcome();scroll();',
+    'bindUx();input.focus();autosize();syncSend();showWelcome();scroll();',
   ];
   return lines;
 }

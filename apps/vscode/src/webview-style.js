@@ -90,6 +90,19 @@ function pickerCss() {
     '.model-meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--vscode-descriptionForeground)}',
     '.model-item.active .model-meta{color:inherit;opacity:.8}',
     '.model-empty{padding:14px 12px;text-align:center;font-size:12px;color:var(--vscode-descriptionForeground)}',
+    '.stepper{display:flex;gap:6px;align-items:center;padding:8px 10px;border:1px solid var(--vscode-widget-border);border-radius:6px;margin-bottom:8px;flex-wrap:wrap}',
+    '.stepper .step{padding:2px 8px;border-radius:999px;background:var(--vscode-button-secondaryBackground)}',
+    '.approval-terminal{color:#d18616;border-color:#d18616}',
+    '.try-dots{display:flex;gap:4px;align-items:center}',
+    '.try-dots::after{content:"Try 1/3";font-size:11px;color:var(--vscode-descriptionForeground)}',
+    '.plan-card{border:1px solid var(--vscode-widget-border);border-radius:6px;padding:8px 10px;margin-bottom:8px}',
+    '.approval-card{border:1px solid var(--vscode-widget-border);border-radius:6px;padding:8px 10px;margin-bottom:8px}',
+    '.done-card{border:1px solid var(--vscode-widget-border);border-radius:6px;padding:8px 10px;margin-bottom:8px}',
+    '.ctx-chip{padding:2px 8px;border-radius:999px;background:var(--vscode-button-secondaryBackground);border:1px solid var(--vscode-widget-border);font-size:11px}',
+    '.segmented{display:flex;gap:4px}.segmented button{padding:4px 10px}',
+    '.reviewer-off{padding:2px 8px;border-radius:999px;border:1px dashed var(--vscode-widget-border);font-size:11px}',
+    '.history-panel{border:1px solid var(--vscode-widget-border);border-radius:6px;padding:8px;margin-bottom:8px}',
+    '#history-search,#log-filter{width:100%;padding:6px;border-radius:4px;background:var(--vscode-input-background);border:1px solid var(--vscode-widget-border)}',
   ];
   return lines.join('\n');
 }

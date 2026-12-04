@@ -42,7 +42,7 @@ describe('high-level thinker/doer/reviewer pipeline', () => {
     let doerSessions = 0;
     let sawFeedback = false;
     let reviewerSawEvidence = false;
-    /** @type {string[]} */
+    /** @type {Array<Array<string>>} */
     const sessionTools = [
       ['read_files', 'write_file'],
       ['read_files', 'write_file'],

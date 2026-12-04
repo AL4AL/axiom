@@ -68,14 +68,20 @@ function buildDiffHtml(hunks, nonce) {
   /** @type {string[]} */
   const blocks = [];
   for (const hunk of hunks ?? []) {
+    const m = /\+(\d+)/.exec(hunk.marker ?? '');
+    let cur = m ? Number(m[1]) : 1;
     const body = hunk.lines
       .map((l) => {
         const cls = l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : '';
-        return `<pre class="${cls}">${escapeHtml(l)}</pre>`;
+        const isDel = l.startsWith('-') && !l.startsWith('+++');
+        const lineNo = cur;
+        if (!isDel) cur += 1;
+        const title = `${hunk.file}:${lineNo}`;
+        return `<pre data-line="${lineNo}" title="${escapeHtml(title)}" class="${cls}"><span class="line-no">${lineNo}</span> ${escapeHtml(l)}</pre>`;
       })
       .join('');
     blocks.push(
-      `<section data-file="${escapeHtml(hunk.file)}" class="hunk"><h3>${escapeHtml(hunk.marker)}</h3>${body}</section>`
+      `<section data-file="${escapeHtml(hunk.file)}" class="hunk"><h3>${escapeHtml(hunk.marker)} <a href="#" data-file="${escapeHtml(hunk.file)}:1" title="${escapeHtml(hunk.file)}:1">${escapeHtml(hunk.file)}:1</a></h3>${body}</section>`
     );
   }
   const css = [
