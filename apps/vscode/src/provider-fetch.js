@@ -51,7 +51,7 @@ function modelOf(entry) {
 
 /**
  * Parses /models into rich model metadata (OpenRouter prices + context;
- * locals typically carry id only). Capped at 100 entries.
+ * locals typically carry id only).
  * @param {unknown} body - Parsed /models JSON body.
  * @returns {Array<{id: string, name: string, contextLength: number|null, promptPrice: number|null, completionPrice: number|null}>} Models.
  */
@@ -63,14 +63,13 @@ function modelsFrom(body) {
   for (const entry of data) {
     const model = modelOf(entry);
     if (model) out.push(model);
-    if (out.length >= 100) break;
   }
   return out;
 }
 
 /**
  * @param {unknown} body - Parsed /models JSON body.
- * @returns {string[]} Model ids (capped at 100).
+ * @returns {string[]} Model ids.
  */
 function idsFrom(body) {
   return modelsFrom(body).map((model) => model.id);

@@ -4,7 +4,7 @@ const llm = require('../../../packages/llm');
 const { listToolDefs } = require('./tool-defs');
 const { createOrchestrator } = require('../../../packages/orchestration/orchestrator');
 const { createRoleContract } = require('../../../packages/orchestration/roles');
-const { getModeTools } = require('../../../packages/orchestration/modes');
+const { getModeTools, thinkingEffort } = require('../../../packages/orchestration/modes');
 /** @param {any} models @param {string} key @param {string} fallback @returns {string} */
 function roleProvider(models, key, fallback) {
   const value = models[key];
@@ -23,13 +23,14 @@ function createRouter(deps) {
       temperature: createRoleContract(role).temperature,
       maxTokens: null,
     });
-    /** @type {Record<string, {provider: string, modelId: string, temperature: number, maxTokens: null}>} */
+    /** @type {Record<string, {provider: string, modelId: string, temperature: number, maxTokens: number|null, effort?: string}>} */
     const roles = {
       thinker: mk('thinkerProvider', 'thinkerModel', 'thinker'),
       doer: mk('activeProvider', 'doerModel', 'doer'),
     };
     if (models.reviewerEnabled !== false)
       roles.reviewer = mk('reviewerProvider', 'reviewerModel', 'reviewer');
+    roles.thinker.effort = thinkingEffort(/** @type {string} */ (models.thinkingLevel));
     const callStream =
       d?.callStream ?? llm.createCallStream({ fetch: globalThis.fetch, getApiKey: d?.readApiKey });
     return llm.createRoleRouter(

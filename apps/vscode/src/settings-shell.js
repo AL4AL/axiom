@@ -124,8 +124,8 @@ function selectOptions(values, selected) {
 }
 
 /**
- * Models pane content: role model mapping, web search, cache TTL.
- * @param {{thinkerModel?: string, doerModel?: string, searchMode?: string, cacheTtl?: string}} [providers] - Saved mapping.
+ * Models pane content: role model mapping, mode, thinking level, web search, cache TTL.
+ * @param {{thinkerModel?: string, doerModel?: string, searchMode?: string, cacheTtl?: string, mode?: string, thinkingLevel?: string}} [providers] - Saved mapping.
  * @returns {string} Fragment HTML.
  */
 function renderModelsPane(providers) {
@@ -133,12 +133,16 @@ function renderModelsPane(providers) {
   const doer = providers?.doerModel ?? '';
   const searchMode = providers?.searchMode ?? 'provider_executed';
   const cacheTtl = providers?.cacheTtl ?? '5m';
+  const mode = providers?.mode ?? 'code';
+  const thinkingLevel = providers?.thinkingLevel ?? 'medium';
   const lines = [
     '<section class="card">',
     '<h2>Models</h2>',
-    '<p class="hint">Assign a model id to each role. Changes apply on the next message.</p>',
+    '<p class="hint">Assign a model id to each role, plus mode and thinking (reasoning effort). Changes apply on the next message.</p>',
     `<label class="field">Think role model <input type="text" id="thinkerModel" value="${thinker}" placeholder="e.g. openai/gpt-4o"></label>`,
     `<label class="field">Do role model <input type="text" id="doerModel" value="${doer}" placeholder="e.g. openai/gpt-4o-mini"></label>`,
+    `<label class="field">Mode <select id="mode">${selectOptions(['plan', 'code', 'ask', 'debug'], mode)}</select></label>`,
+    `<label class="field">Thinking level (reasoning effort) <select id="thinkingLevel">${selectOptions(['low', 'medium', 'high'], thinkingLevel)}</select></label>`,
     `<label class="field">Web search mode <select id="searchMode">${selectOptions(['provider_executed', 'local_fallback'], searchMode)}</select></label>`,
     `<label class="field">Cache TTL <select id="cacheTtl">${selectOptions(['5m', '1h', '30m', '12h'], cacheTtl)}</select></label>`,
     '<div class="actions"><button id="saveModels">Save models</button></div>',
@@ -180,7 +184,8 @@ const SHELL_SCRIPT = [
   'document.getElementById("fetch-"+p).addEventListener("click",()=>{setBusy(p,true,"Fetching…");setStatus(p,"",false);vscode.postMessage({type:"fetchModels",provider:p,baseUrl:val("baseUrl-"+p),apiKey:val("apiKey-"+p)});});',
   'document.getElementById("test-"+p).addEventListener("click",()=>{setBusy(p,true,"Testing…");setStatus(p,"",false);vscode.postMessage({type:"testConnection",provider:p,baseUrl:val("baseUrl-"+p),apiKey:val("apiKey-"+p)});});',
   'document.getElementById("save-"+p).addEventListener("click",()=>{setBusy(p,true,"Saving…");setStatus(p,"Saving…",false);vscode.postMessage({type:"saveProvider",provider:p,baseUrl:val("baseUrl-"+p),apiKey:val("apiKey-"+p)});});});',
-  'document.getElementById("saveModels").addEventListener("click",()=>{const b=document.getElementById("saveModels");if(b){b.disabled=true;b.textContent="Saving…";}setStatus("models","Saving…",false);vscode.postMessage({type:"saveProvider",value:{thinkerModel:document.getElementById("thinkerModel").value,doerModel:document.getElementById("doerModel").value,searchMode:document.getElementById("searchMode").value,cacheTtl:document.getElementById("cacheTtl").value}});});',
+  'document.getElementById("saveModels").addEventListener("click",()=>{const b=document.getElementById("saveModels");if(b){b.disabled=true;b.textContent="Saving…";}setStatus("models","Saving…",false);vscode.postMessage({type:"saveProvider",value:{thinkerModel:document.getElementById("thinkerModel").value,doerModel:document.getElementById("doerModel").value,mode:document.getElementById("mode").value,thinkingLevel:document.getElementById("thinkingLevel").value,searchMode:document.getElementById("searchMode").value,cacheTtl:document.getElementById("cacheTtl").value}});});',
+  'document.getElementById("permission")?.addEventListener("change",()=>{const v=document.getElementById("permission").value;vscode.postMessage({type:"saveProvider",value:{defaultAction:v.includes("Auto")?"auto":v.includes("Deny")?"deny":"ask"}});});',
   'window.addEventListener("message",e=>{const d=e.data||{};',
   'if(d.type==="providerResult"){const p=d.provider||"";',
   'if(!p){const b=document.getElementById("saveModels");if(b){b.disabled=false;b.textContent="Save models";}setStatus("models",d.ok?"Saved.":("Error: "+(d.error||"Something went wrong.")),!d.ok);return;}',

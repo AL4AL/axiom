@@ -54,8 +54,7 @@ function pickerHtml(role, label) {
 function chatBody() {
   const lines = [
     '<div class="app">',
-    '<header class="topbar"><button id="newTask" class="chip">New task</button><div class="segmented" role="tablist"><button id="mode-code" class="chip">Code</button><button id="mode-debug" class="chip">Debug</button><button id="mode-plan" class="chip">Plan</button><button id="mode-ask" class="chip">Ask</button></div><button id="stop" class="chip">Stop</button><span class="reviewer-off" id="reviewerOff">Reviewer off</span></header>',
-    '<div class="ctx-chips"><span class="ctx-chip">whole workspace</span><span class="ctx-chip">selection</span><span class="ctx-chip">open files</span></div>',
+    '<header class="topbar"><button id="newTask" class="chip">New task</button><button id="stop" class="chip">Stop</button></header>',
     '<div class="stepper" aria-label="pipeline steps"><span class="step">Thinker</span><span>→</span><span class="step">Doer</span><span>→</span><span class="step">Reviewer</span></div>',
     '<section class="plan-card" id="planCard" hidden><h2>Plan</h2><div class="plan-body"></div></section>',
     '<section class="done-card" id="doneCard" hidden><h2>Done</h2><button id="viewFiles" class="chip">View files</button></section>',
@@ -76,6 +75,7 @@ function chatBody() {
     '</section>',
     '</main>',
     '<footer class="composer">',
+    '<div class="mode-row"><div class="segmented" role="tablist" aria-label="Mode"><button id="mode-code" class="chip mode-btn" data-mode="code" aria-pressed="true">Code</button><button id="mode-debug" class="chip mode-btn" data-mode="debug" aria-pressed="false">Debug</button><button id="mode-plan" class="chip mode-btn" data-mode="plan" aria-pressed="false">Plan</button><button id="mode-ask" class="chip mode-btn" data-mode="ask" aria-pressed="false">Ask</button></div><label class="think-pick">Thinking <select id="thinkingLevel"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label><span class="think-hint">reasoning effort</span></div>',
     '<div class="model-row">',
     pickerHtml('thinker', 'Thinker'),
     pickerHtml('doer', 'Doer'),
@@ -125,7 +125,7 @@ function buildChatHtml(options) {
 }
 
 /**
- * @param {{vscode?: any, viewId?: string, onChat?: Function, onAttach?: Function, onAction?: Function, onModel?: Function}} deps
+ * @param {{vscode?: any, viewId?: string, onChat?: Function, onAttach?: Function, onAction?: Function, onStop?: Function, onModel?: Function}} deps
  * @param {{type?: string, text?: string}} msg
  * @returns {Promise<void>}
  */
@@ -136,13 +136,21 @@ async function buildHandleMessage(deps, msg) {
   if (msg?.type === 'attach') {
     if (typeof deps?.onAttach === 'function') await deps.onAttach();
   }
+  if (msg?.type === 'stop') {
+    if (typeof deps?.onStop === 'function') await deps.onStop();
+  }
   if (msg?.type === 'newTask' || msg?.type === 'openSettings' || msg?.type === 'showLogs') {
     if (typeof deps?.onAction === 'function') await deps.onAction(msg.type);
   }
-  if (msg?.type === 'selectModel' || msg?.type === 'modelsRequest') {
+  if (
+    msg?.type === 'selectModel' ||
+    msg?.type === 'modelsRequest' ||
+    msg?.type === 'setMode' ||
+    msg?.type === 'setThinkingLevel'
+  ) {
     if (typeof deps?.onModel === 'function')
       await deps.onModel(
-        /** @type {{type?: string, role?: string, provider?: string, modelId?: string, disabled?: boolean}} */ (
+        /** @type {{type?: string, role?: string, provider?: string, modelId?: string, disabled?: boolean, mode?: string, thinkingLevel?: string}} */ (
           msg
         )
       );
@@ -163,7 +171,7 @@ async function buildPostMessage(currentView, message) {
 
 /**
  * Creates the webview provider for a sidebar view.
- * @param {{vscode?: any, viewId?: string, onChat?: Function, onAttach?: Function, onAction?: Function, onModel?: Function, onResolve?: Function}} deps - Provider deps.
+ * @param {{vscode?: any, viewId?: string, onChat?: Function, onAttach?: Function, onAction?: Function, onStop?: Function, onModel?: Function, onResolve?: Function}} deps - Provider deps.
  * @returns {{viewId: string, getHtml: Function, postMessage: Function, handleMessage: Function, resolveWebviewView: Function}} Provider.
  */
 function createWebviewProvider(deps) {

@@ -3,9 +3,11 @@
  * `vscode` is injected (mock-friendly); this module never requires it directly.
  */
 
+const runCommandTool = require('../../../packages/core/tools/run-commands');
+
 /**
- * @typedef {{workspaceRoot: string, vscode: any}} ExecutorDeps
- * @typedef {{kind: string, fileName: string}} TerminalInput
+ * @typedef {{workspaceRoot: string, vscode: any, spawnFn?: Function, mode?: string, readMode?: Function, sessionId?: string, enableRtk?: boolean}} ExecutorDeps
+ * @typedef {{kind: string, fileName: string, command?: string, timeoutMs?: number, workdir?: string, mode?: string}} TerminalInput
  */
 
 /**
@@ -78,7 +80,30 @@ function createToolExecutors(deps) {
   }
 
   /**
-   * Runs a command in a visible terminal (create + show).
+   * Runs a command for real via the core tool (file-backed output, structured
+   * result). Falls back to a visible terminal when no command is given.
+   * @param {TerminalInput} input - Terminal input.
+   * @returns {Promise<{ok: boolean, fileName?: string, result?: string, exit?: number|null, timeout?: boolean, truncated?: boolean, outputPath?: string, isWrite?: boolean}>} Terminal outcome.
+   */
+  async function runCommands(input) {
+    if (typeof input?.command === 'string' && input.command.trim().length > 0) {
+      const modeFromFn = typeof deps?.readMode === 'function' ? deps.readMode() : undefined;
+      return runCommandTool.execute(
+        { command: input.command, timeoutMs: input.timeoutMs, workdir: input.workdir },
+        {
+          cwd: workspaceRoot,
+          spawnFn: deps?.spawnFn,
+          mode: input.mode ?? modeFromFn ?? deps?.mode,
+          sessionId: deps?.sessionId,
+          enableRtk: deps?.enableRtk,
+        }
+      );
+    }
+    return runInTerminal(input ?? {});
+  }
+
+  /**
+   * Opens a visible terminal (create + show).
    * @param {TerminalInput} input - Terminal input.
    * @returns {Promise<{ok: boolean, fileName: string}>} Terminal outcome.
    */
@@ -94,7 +119,7 @@ function createToolExecutors(deps) {
     write_file: writeWorkspaceFile,
     edit_file: writeWorkspaceFile,
     edit: writeWorkspaceFile,
-    run_commands: runInTerminal,
+    run_commands: runCommands,
     terminal: runInTerminal,
   };
 }

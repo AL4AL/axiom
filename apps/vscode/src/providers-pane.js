@@ -56,8 +56,11 @@ function providerCard(def, saved, hasKey) {
  * @returns {string} Fragment HTML.
  */
 function renderProvidersPane(saved, hasKeys) {
-  const head =
-    '<section class="card providers-head"><span class="connected-dot" aria-label="Connected"></span><span>Connected</span><button type="button" class="eye" aria-label="show key" title="Show key">eye</button><label class="field">Permission <select id="permission"><option>Ask each time</option><option>Auto allow</option><option>Deny</option></select></label></section>';
+  const cfg = /** @type {Record<string, unknown>} */ (saved ?? {});
+  const action = typeof cfg.defaultAction === 'string' ? cfg.defaultAction : 'ask';
+  const opt = (/** @type {string} */ v, /** @type {string} */ label) =>
+    `<option${action === v ? ' selected' : ''}>${label}</option>`;
+  const head = `<section class="card providers-head"><span class="connected-dot" aria-label="Connected"></span><span>Connected</span><button type="button" class="eye" aria-label="show key" title="Show key">eye</button><label class="field">Permission <select id="permission">${opt('ask', 'Ask each time')}${opt('auto', 'Auto allow')}${opt('deny', 'Deny')}</select></label></section>`;
   return (
     head + PROVIDERS.map((def) => providerCard(def, saved, Boolean(hasKeys?.[def.id]))).join('')
   );

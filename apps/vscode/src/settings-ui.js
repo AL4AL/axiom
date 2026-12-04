@@ -178,7 +178,7 @@ function handleToggle(vscode, helpers, postResult, message) {
     });
 }
 
-/** Saves one provider card: key to SecretStorage only; base URL + mapping (and the enable flag) merge into `axiom.providers`. @param {{secrets: {store: Function}}} context Extension context. @param {{provider?: string, apiKey?: string, baseUrl?: string, enabled?: boolean, thinkerModel?: string, doerModel?: string, searchMode?: string, cacheTtl?: string}} value Provider form value. @returns {Promise<void>} Save outcome. */
+/** Saves one provider card: key to SecretStorage only; base URL + mapping (and the enable flag) merge into `axiom.providers`. @param {{secrets: {store: Function}}} context Extension context. @param {{provider?: string, apiKey?: string, baseUrl?: string, enabled?: boolean, thinkerModel?: string, doerModel?: string, searchMode?: string, cacheTtl?: string, mode?: string, thinkingLevel?: string, defaultAction?: string}} value Provider form value. @returns {Promise<void>} Save outcome. */
 async function saveProvider(context, value) {
   const vscode = require('vscode');
   await storeProviderKey(context, value);
@@ -196,6 +196,11 @@ async function saveProvider(context, value) {
     const posted = value[/** @type {'thinkerModel'|'doerModel'|'searchMode'|'cacheTtl'} */ (key)];
     patch[key] = posted || fallback;
   }
+  if (value?.mode && ['plan', 'code', 'ask', 'debug'].includes(value.mode)) patch.mode = value.mode;
+  if (value?.thinkingLevel && ['low', 'medium', 'high'].includes(value.thinkingLevel))
+    patch.thinkingLevel = value.thinkingLevel;
+  if (value?.defaultAction && ['ask', 'auto', 'deny'].includes(value.defaultAction))
+    patch.defaultAction = value.defaultAction;
   if (value?.baseUrl !== undefined) {
     const id = value.provider ?? 'openrouter';
     patch[`${id}BaseUrl`] =

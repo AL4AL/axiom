@@ -29,11 +29,12 @@ function runStaticChecks(check) {
   const diff = buildDiffHtml(parseUnifiedDiff(D));
   const rtSrc = fs.readFileSync(`${__dirname}/../apps/vscode/src/chat-runtime.js`, 'utf8');
   const extSrc = fs.readFileSync(`${__dirname}/../apps/vscode/src/extension.js`, 'utf8');
+  const provSrc = fs.readFileSync(`${__dirname}/../apps/vscode/src/webview-provider.js`, 'utf8');
   check('1 Connected + eye', has(providers, 'Connected') && has(providers, 'eye'));
   check('2 price + check', has(script, 'Free') && has(css, '.model-check'));
   check('3 New task', has(html, 'newTask') && has(html, 'New task'));
   check('4 hint Enter/Shift', has(html, 'Message Axiom') && has(html, 'Shift+Enter'));
-  check('5 ctx chips', has(html, 'ctx-chip') && has(html, 'whole workspace'));
+  check('5 no dead ctx chips', !has(html, 'ctx-chip') && !has(html, 'whole workspace'));
   check('6 segmented Ask', has(html, 'mode-code') && has(html, 'Ask'));
   check('7 plan-card', has(script, 'plan-card') || has(html, 'plan-card'));
   check('8 stepper', has(html, 'stepper') && has(css, '.stepper'));
@@ -45,7 +46,13 @@ function runStaticChecks(check) {
     has(script, 'Thinker') && has(script, 'Doer') && has(script, 'Reviewer')
   );
   check('13 Suggestion:', has(rtSrc, 'Suggestion:') && !has(rtSrc, 'JSON.stringify(unaccepted'));
-  check('14 Stop button', has(html, 'id="stop"'));
+  check(
+    '14 Stop wired',
+    has(html, 'id="stop"') &&
+      has(provSrc, "msg?.type === 'stop'") &&
+      has(extSrc, 'onStop') &&
+      has(rtSrc, 'function stop()')
+  );
   check('15 queue not busy', has(rtSrc, 'queue') && !has(rtSrc, "'busy'"));
   check('16 done-card', has(html, 'done-card') && has(html, 'View files'));
   check('17 file:line links', has(rtSrc, 'file:line') && has(script, 'data-file'));
@@ -53,7 +60,7 @@ function runStaticChecks(check) {
   check('19 Retry', has(html, 'Retry') && has(rtSrc, 'retry'));
   check('20 no [object', !has(friendlyError('config:[object Object]'), '[object'));
   check('21 Ask/Auto/Deny', has(extSrc, 'defaultAction') && has(providers, 'Ask each time'));
-  check('22 reviewer-off', has(script, 'Reviewer off') && has(html, 'reviewer-off'));
+  check('22 no dead reviewer pill', !has(script, 'Reviewer off') && !has(html, 'reviewer-off'));
   check('23 history search', has(html, 'history-search') && has(html, 'history-list'));
   check('24 log filter', has(extSrc, 'showLogs') && has(html, 'log-filter'));
   check('25 Listen', has(sounds, 'Listen') && has(sounds, 'Test sound'));

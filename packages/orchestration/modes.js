@@ -162,6 +162,16 @@ const ModeConfigs = {
 const writeByMode = { plan: false, code: true, ask: false, debug: true };
 /** @type {string[]} */
 const ModeNames = ['plan', 'code', 'ask', 'debug'];
+/** @type {string[]} */
+const ThinkingLevels = ['low', 'medium', 'high'];
+/** @param {unknown} level - Candidate thinking level. @returns {boolean} True when valid. */
+function isThinkingLevel(level) {
+  return typeof level === 'string' && ThinkingLevels.includes(level);
+}
+/** @param {string} [level] Thinking level. @returns {string} Normalized reasoning effort (default medium). */
+function thinkingEffort(level) {
+  return isThinkingLevel(level) ? /** @type {string} */ (level) : 'medium';
+}
 /**
  * @param {string} mode - Mode name.
  * @returns {object} Mode config copy.
@@ -199,12 +209,23 @@ function listModes() {
   for (const name of ModeNames) names.push(name);
   return names;
 }
+/** @returns {string[]} Thinking level names. */
+function listThinkingLevels() {
+  /** @type {string[]} */
+  const names = [];
+  for (const name of ThinkingLevels) names.push(name);
+  return names;
+}
 module.exports = {
   ModeConfigs,
   ModeNames,
+  ThinkingLevels,
   writeByMode,
   getModeConfig,
   getModeTools,
   listModes,
+  listThinkingLevels,
+  isThinkingLevel,
+  thinkingEffort,
   modeAllowsWrites,
 };

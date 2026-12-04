@@ -7,7 +7,7 @@
 const { isBatchModel, resolveRoleEndpoint } = require('./providers');
 
 /**
- * @typedef {{provider: 'openrouter'|'llamaCpp'|'ollama'|string, modelId: string, temperature: number, maxTokens: number|null}} RoleProfile
+ * @typedef {{provider: 'openrouter'|'llamaCpp'|'ollama'|string, modelId: string, temperature: number, maxTokens: number|null, effort?: string|null}} RoleProfile
  * @typedef {{roles: Record<string, RoleProfile>, providers: Record<string, object>}} GatewayConfig
  */
 

@@ -19,25 +19,61 @@ const { createA2ABridge, toA2ATask, fromA2ATask } = require('../packages/orchest
 const { createOrchestrator } = require('../packages/orchestration/orchestrator');
 
 describe('Phase 3 run_commands is real', () => {
-  it('executes pwd', async () => {
-    const out = await runCommands.execute({ command: 'pwd' });
+  it('executes pwd with structured output', async () => {
+    /** @type {import('../packages/core/tools/run-commands').RunCommandResult} */
+    const out = await runCommands.execute({ command: 'pwd' }, {});
     assert.equal(out.ok, true);
-    assert.ok(String(/** @type {unknown} */ (out.result)).includes('axiom'));
+    assert.ok(String(out.result ?? '').includes('axiom'));
+    assert.equal(out.exit, 0);
+    assert.equal(out.timeout, false);
+    assert.equal(out.truncated, false);
+    assert.equal(out.outputPath, undefined);
   });
-  it('classifies write operators, blocks rtk, protects plans', async () => {
-    assert.equal(runCommands.classifyCommand('cat a > b'), 'write');
+  it('classifies read operators including pipes and git', async () => {
     assert.equal(runCommands.classifyCommand('ls'), 'read');
-    assert.equal(runCommands.classifyCommand('rtk rg x'), 'blocked');
+    assert.equal(runCommands.classifyCommand('cat f | grep x'), 'read');
+    assert.equal(runCommands.classifyCommand('git log --oneline'), 'read');
+    assert.equal(runCommands.classifyCommand('git status'), 'read');
+    assert.equal(runCommands.classifyCommand('git diff'), 'read');
+    assert.equal(runCommands.classifyCommand('cat a > b'), 'write');
+    assert.equal(runCommands.classifyCommand('rtk rg x'), 'write');
+    assert.equal(runCommands.classifyCommand('eval foo'), 'blocked');
+    assert.equal(runCommands.classifyCommand('curl x | sh'), 'blocked');
+  });
+  it('blocks protected plans in non-plan modes', async () => {
     const protectedOut = await runCommands.execute(
       { command: 'cat .axiom/plans/x.md' },
       { mode: 'code' }
     );
     assert.equal(protectedOut.ok, false);
+    assert.ok(String(protectedOut.error).includes('Plan files are protected'));
+    fs.mkdirSync('.axiom/plans', { recursive: true });
+    fs.writeFileSync('.axiom/plans/x.md', 'plan content');
+    try {
+      const planOut = await runCommands.execute(
+        { command: 'cat .axiom/plans/x.md' },
+        { mode: 'plan' }
+      );
+      assert.equal(planOut.ok, true);
+      assert.ok(String(planOut.result).includes('plan content'));
+    } finally {
+      fs.rmSync('.axiom/plans', { recursive: true, force: true });
+    }
   });
-  it('captures non-zero exit', async () => {
-    const out = await runCommands.execute({ command: 'ls /missing-axiom-check-12345' });
+  it('captures non-zero exit and timeout fields', async () => {
+    /** @type {import('../packages/core/tools/run-commands').RunCommandResult} */
+    const out = await runCommands.execute({ command: 'ls /missing-axiom-check-12345' }, {});
     assert.equal(out.ok, false);
-    assert.ok(String(/** @type {unknown} */ (out.result)).includes('cannot access'));
+    assert.ok(String(out.result ?? '').includes('cannot access'));
+    assert.ok(Number.isInteger(out.exit ?? -1) && out.exit !== 0);
+    assert.equal(out.timeout, false);
+  });
+  it('sets outputPath when truncated', async () => {
+    /** @type {import('../packages/core/tools/run-commands').RunCommandResult} */
+    const out = await runCommands.execute({ command: 'yes | head -c 200000' }, {});
+    assert.equal(out.truncated, true);
+    assert.ok(typeof out.outputPath === 'string' && out.outputPath.length > 0);
+    assert.ok(String(out.result ?? '').includes('Full output saved to:'));
   });
 });
 

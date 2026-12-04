@@ -20,7 +20,11 @@ async function runExtensionChecks(check, chat, executors) {
   const onChat = async (t) => {
     hits.push(t);
   };
-  const pv = createWebviewProvider({ onChat, onAction: onChat });
+  const pv = createWebviewProvider({
+    onChat,
+    onAction: onChat,
+    onStop: async () => void hits.push('stop'),
+  });
   const view = {
     webview: {
       options: {},
@@ -31,6 +35,8 @@ async function runExtensionChecks(check, chat, executors) {
   };
   pv.resolveWebviewView(view);
   await pv.handleMessage({ type: 'chat', text: 'hi' });
+  await pv.handleMessage({ type: 'stop' });
+  check('stop bridge calls onStop', hits.includes('stop'));
   check(
     'webview CSP + chat bridge',
     has(pv.getHtml({ nonce: 'n1' }), 'Content-Security-Policy') && hits.includes('hi')

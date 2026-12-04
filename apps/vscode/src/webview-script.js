@@ -14,7 +14,6 @@ function coreLines() {
     'const $=id=>document.getElementById(id);',
     'const input=$("input"),send=$("send"),list=$("messages"),empty=$("empty"),status=$("status");',
     'const roles=["thinker","doer","reviewer"];const ROLE_LABELS={thinker:"Thinker",doer:"Doer",reviewer:"Reviewer"};',
-    'const REVIEWER_OFF="Reviewer off";function reviewerPill(show){const el=$("reviewerOff");if(el)el.hidden=!show}',
     'function fileLink(file,line){return `<a href="#" data-file="${esc(file)}" data-line="${line}" title="${esc(file)}:${line}">${esc(file)}:${line}</a>`}',
     'function linkify(text){return esc(text).replace(/([\\w./-]+):(\\d+)/g,(m,f,l)=>fileLink(f,l))}',
     'function doRevert(){vscode.postMessage({type:"revert"})}',
@@ -44,7 +43,7 @@ function coreLines() {
     'send.addEventListener("click",sendMsg);',
     'input.addEventListener("input",()=>{autosize();syncSend()});',
     'input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMsg()}});',
-    'document.querySelectorAll(".chip").forEach(b=>b.addEventListener("click",()=>{input.value=b.textContent.trim();autosize();syncSend();input.focus()}));',
+    'document.querySelectorAll(".empty .chip").forEach(b=>b.addEventListener("click",()=>{input.value=b.textContent.trim();autosize();syncSend();input.focus()}));',
   ];
   return lines;
 }
@@ -100,7 +99,7 @@ function renderLines() {
     'function renderGroup(role,g,q,listEl){const models=(g.models||[]).filter(m=>matches(m,g.label,q));if(!models.length)return;const h=document.createElement("div");h.className="model-group";h.textContent=g.label;listEl.append(h);for(const m of models)appendItem(role,g,m,listEl)}',
     'function renderList(role){const p=picks[role],q=p.search.value.trim(),listEl=p.listEl;listEl.replaceChildren();visible=[];if(!catalog){listEl.append(emptyRow("Loading models…"));return}renderListGroups(role,q,listEl)}',
     'function renderListGroups(role,q,listEl){const groups=groupsWithSaved(role);let any=false;if(role==="reviewer"&&(!q||"disabled".includes(q.toLowerCase()))){listEl.append(disabledRow(role));visible.push({disabled:true});any=true}for(const g of groups){const before=visible.length;renderGroup(role,g,q,listEl);if(visible.length>before)any=true}if(!any)listEl.append(emptyRow(q?"No models match: "+q:"No models — connect a provider in Settings"));applyHi()}',
-    'function renderModels(d){catalog=d;vscode.setState({groups:d.groups||[],active:d.active||null});renderButtons();if(openRole&&!picks[openRole].pop.hidden)renderList(openRole)}',
+    'function renderModels(d){catalog=d;const s=vscode.getState()||{};vscode.setState({groups:d.groups||[],active:d.active||null,mode:s.mode,thinkingLevel:s.thinkingLevel});renderButtons();if(openRole&&!picks[openRole].pop.hidden)renderList(openRole)}',
   ];
   return lines;
 }
@@ -116,22 +115,26 @@ function wireLines() {
     'function choose(role,provider,modelId){vscode.postMessage({type:"selectModel",role,provider,modelId});closePop();picks[role].btn.focus()}',
     'function chooseDisabled(role){vscode.postMessage({type:"selectModel",role,disabled:true});closePop();picks[role].btn.focus()}',
     'function pickHi(role){const v=visible[hi];if(!v)return;if(v.disabled)chooseDisabled(role);else choose(role,v.provider,v.modelId)}',
-    'function openPop(role){closePop();openRole=role;const p=picks[role];p.pop.hidden=false;p.btn.setAttribute("aria-expanded","true");p.search.value="";renderList(role);hi=defaultHi(role);applyHi();p.search.focus()}',
+    'function positionPop(role){const p=picks[role];const r=p.btn.getBoundingClientRect();const w=p.pop.offsetWidth;if(r.left+w>window.innerWidth-12){p.pop.style.left="auto";p.pop.style.right="0"}else{p.pop.style.left="0";p.pop.style.right="auto"}}',
+    'function openPop(role){closePop();openRole=role;const p=picks[role];p.pop.hidden=false;positionPop(role);p.btn.setAttribute("aria-expanded","true");p.search.value="";renderList(role);hi=defaultHi(role);applyHi();p.search.focus()}',
     'function closePop(){if(!openRole)return;const p=picks[openRole];p.pop.hidden=true;p.btn.setAttribute("aria-expanded","false");openRole=null;visible=[]}',
     'for(const r of roles){const p=picks[r];p.btn.addEventListener("click",()=>{if(openRole===r)closePop();else openPop(r)});p.search.addEventListener("input",()=>{hi=0;renderList(r)});p.search.addEventListener("keydown",e=>onSearchKey(e,r))}',
     'function onSearchKey(e,r){if(e.key==="ArrowDown"){e.preventDefault();setHi(hi+1);return}if(e.key==="ArrowUp"){e.preventDefault();setHi(hi-1);return}if(e.key==="Enter"){e.preventDefault();pickHi(r);return}if(e.key==="Escape"){e.preventDefault();closePop();picks[r].btn.focus()}}',
     'document.addEventListener("click",e=>{if(openRole&&!e.target.closest(".model-pick"))closePop()});',
     'document.addEventListener("keydown",e=>{if(e.key==="Escape"&&openRole){const r=openRole;closePop();picks[r].btn.focus()}});',
+    'function syncModeThinking(mode,thinkingLevel){if(mode)document.querySelectorAll(".mode-btn").forEach(b=>{const on=b.dataset.mode===mode;b.setAttribute("aria-pressed",String(on));b.classList.toggle("active",on)});const t=$("thinkingLevel");if(t&&thinkingLevel)t.value=thinkingLevel;const s=vscode.getState()||{};vscode.setState({groups:s.groups,active:s.active,mode:mode||s.mode,thinkingLevel:thinkingLevel||s.thinkingLevel})}',
+    'function bindModeThinking(){document.querySelectorAll(".mode-btn").forEach(b=>b.addEventListener("click",()=>{const mode=b.dataset.mode;syncModeThinking(mode,$("thinkingLevel").value);vscode.postMessage({type:"setMode",mode})}));const t=$("thinkingLevel");if(t)t.addEventListener("change",()=>{syncModeThinking(document.querySelector(".mode-btn.active")?.dataset.mode||"code",t.value);vscode.postMessage({type:"setThinkingLevel",thinkingLevel:t.value})})} ',
     'window.addEventListener("message",e=>{',
     'const d=e.data||{};if(d.type==="models"){renderModels(d);return}',
+    'if(d.type==="modeSync"){syncModeThinking(d.mode,d.thinkingLevel);return}',
     'if(d.type==="modelsLoading"){setModelFetch(d);return}',
     'if(d.type==="clear"){list.replaceChildren();showWelcome();return}',
     'if(d.type==="status"){$("status").textContent=d.text||"";return}',
     'if(d.text!=null)addMsg(d.role||"assistant",d.text);});',
-    'const saved=vscode.getState()||{};if(saved.groups)renderModels(saved);',
+    'const saved=vscode.getState()||{};if(saved.groups)renderModels(saved);if(saved.mode||saved.thinkingLevel)syncModeThinking(saved.mode,saved.thinkingLevel);',
     'setModelFetch({active:true,providers:[]});',
     'vscode.postMessage({type:"modelsRequest"});',
-    'bindUx();input.focus();autosize();syncSend();showWelcome();scroll();',
+    'bindModeThinking();bindUx();input.focus();autosize();syncSend();showWelcome();scroll();',
   ];
   return lines;
 }

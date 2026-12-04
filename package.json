@@ -2,7 +2,7 @@
   "name": "axiom",
   "displayName": "Axiom",
   "description": "Native AI coding agent \u2014 built from first principles, zero dependencies",
-  "version": "0.6.0",
+  "version": "0.7.2",
   "publisher": "sajjad",
   "engines": {
     "vscode": "^1.80.0"
@@ -118,6 +118,16 @@
         "command": "axiom.redo",
         "title": "Axiom: Redo Turn",
         "icon": { "light": "media/importSession-light.svg", "dark": "media/importSession-dark.svg" }
+      },
+      {
+        "command": "axiom.setMode",
+        "title": "Axiom: Set Mode",
+        "icon": { "light": "media/chat-light.svg", "dark": "media/chat-dark.svg" }
+      },
+      {
+        "command": "axiom.setThinkingLevel",
+        "title": "Axiom: Set Thinking Level",
+        "icon": { "light": "media/chat-light.svg", "dark": "media/chat-dark.svg" }
       }
     ],
     "configuration": {
@@ -184,6 +194,9 @@
             "thinkerModel": { "type": "string", "default": "gpt-4o-mini", "description": "Thinker role model id." },
             "doerModel": { "type": "string", "default": "gpt-4o-mini", "description": "Doer role model id (chat model)." },
             "reviewerModel": { "type": "string", "default": "gpt-4o-mini", "description": "Reviewer role model id." },
+            "mode": { "type": "string", "enum": ["plan", "code", "ask", "debug"], "default": "code", "description": "Chat mode: plan/code/ask/debug (footer picker, settings, commands — single source)." },
+            "thinkingLevel": { "type": "string", "enum": ["low", "medium", "high"], "default": "medium", "description": "Thinking reasoning effort for thinker (reasoning_effort low/medium/high); temps and turn limits unchanged." },
+            "defaultAction": { "type": "string", "enum": ["ask", "auto", "deny"], "default": "ask", "description": "Tool permission: ask each time / auto allow / deny." },
             "searchMode": { "type": "string", "default": "provider_executed", "description": "Web search mode." },
             "cacheTtl": { "type": "string", "default": "5m", "description": "Cache TTL (5m/30m/1h/12h)." },
             "openrouterBaseUrl": { "type": "string", "default": "https://openrouter.ai/api/v1", "description": "OpenRouter base URL." },

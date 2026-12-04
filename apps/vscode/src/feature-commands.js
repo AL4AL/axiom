@@ -41,8 +41,10 @@ function costsDir(root) {
 async function reportCost(vscode, root, badge) {
   const tracker = core.createCostTracker({ baseDir: costsDir(root) });
   const total = tracker.aggregate({});
-  badge.text = `Axiom: $${total.totalCost.toFixed(4)}`;
-  badge.tooltip = 'View cost report';
+  badge.text = badge.text.includes('·')
+    ? `${badge.text.replace(/\$[0-9.]+/, `$${total.totalCost.toFixed(4)}`)}`
+    : `Axiom: $${total.totalCost.toFixed(4)}`;
+  badge.tooltip = badge.text.includes('·') ? badge.tooltip : 'View cost report';
   const byModel = Object.entries(total.byModel)
     .map(([model, cost]) => `${model}: $${cost.toFixed(4)}`)
     .join(', ');

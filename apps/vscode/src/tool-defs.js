@@ -41,10 +41,17 @@ const TOOL_DEFS = [
   },
   {
     name: 'run_commands',
-    description: 'Run a shell command in a visible terminal.',
+    description: 'Run a shell command and return its output.',
     inputSchema: {
       type: 'object',
-      properties: { command: { type: 'string', description: 'Command to run.' } },
+      properties: {
+        command: { type: 'string', description: 'Command to run.' },
+        timeoutMs: {
+          type: 'number',
+          description: 'Timeout in milliseconds (default 120000, max 600000).',
+        },
+        workdir: { type: 'string', description: 'Working directory (default workspace root).' },
+      },
       required: ['command'],
     },
   },

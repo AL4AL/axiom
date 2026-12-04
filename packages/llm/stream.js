@@ -1,6 +1,6 @@
 /** Real streaming call for role router (fetch-only). Deps injected for tests. */
 const { buildHeaders, buildRequest, classifyError, parseSseLine } = require('./openai-compatible');
-/** @typedef {{provider: string, modelId: string, temperature?: number, maxTokens?: number|null}} Profile
+/** @typedef {{provider: string, modelId: string, temperature?: number, maxTokens?: number|null, effort?: string|null}} Profile
  * @typedef {{messages?: Array<object>, tools?: Array<object>, systemPrompt?: string, temperature?: number, options?: object}} StreamRequest
  * @typedef {{ok: boolean, status: number, body?: unknown, text?: Function}} FetchResponse */
 /** @param {Array<object>} tools @returns {Array<object>} */
@@ -17,7 +17,7 @@ function asOpenAiTools(tools) {
     };
   });
 }
-/** @param {{provider?: string, modelId?: string, temperature?: number, maxTokens?: number|null}} profile @param {{messages?: Array<object>, tools?: Array<object>, systemPrompt?: string, temperature?: number, options?: object}} request @param {string} apiKey @param {string} baseUrl @returns {{baseUrl: string, modelId: string, messages: Array<object>, tools: Array<object>, apiKey: string, provider: string, options?: object}} */
+/** @param {{provider?: string, modelId?: string, temperature?: number, maxTokens?: number|null, effort?: string|null}} profile @param {{messages?: Array<object>, tools?: Array<object>, systemPrompt?: string, temperature?: number, options?: object}} request @param {string} apiKey @param {string} baseUrl @returns {{baseUrl: string, modelId: string, messages: Array<object>, tools: Array<object>, apiKey: string, provider: string, options?: object}} */
 function buildStreamInput(profile, request, apiKey, baseUrl) {
   /** @type {Array<object>} */
   const base = request?.messages ?? [];
@@ -34,6 +34,13 @@ function buildStreamInput(profile, request, apiKey, baseUrl) {
   if (typeof temp === 'number' && Number.isFinite(temp)) options.temperature = temp;
   if (typeof profile?.maxTokens === 'number' && Number.isFinite(profile.maxTokens))
     options.max_tokens = profile.maxTokens;
+  // Reasoning effort is a cloud reasoning feature; local servers are skipped.
+  if (
+    profile?.provider === 'openrouter' &&
+    typeof profile?.effort === 'string' &&
+    ['low', 'medium', 'high'].includes(profile.effort)
+  )
+    options.reasoning_effort = profile.effort;
   return {
     baseUrl,
     modelId: profile?.modelId ?? 'gpt-4o-mini',

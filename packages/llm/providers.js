@@ -7,7 +7,7 @@
 /**
  * @typedef {'openrouter'|'llamaCpp'|'ollama'} ProviderId
  * @typedef {{baseUrl: string, adapter: string}} ProviderConfig
- * @typedef {{provider: ProviderId, modelId: string, temperature: number, maxTokens: number|null}} RoleProfile
+ * @typedef {{provider: ProviderId, modelId: string, temperature: number, maxTokens: number|null, effort?: string|null}} RoleProfile
  */
 
 const ProviderDefaults = {
